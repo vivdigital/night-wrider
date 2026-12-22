@@ -1,0 +1,60 @@
+{
+  "action": {
+    "default_icon": {
+      "128": "icons/icon128.png",
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    },
+    "default_popup": "popup.html",
+    "default_title": "Night Wrider"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "toggle-global": {
+      "description": "Toggle Night Wrider everywhere",
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      }
+    },
+    "toggle-site": {
+      "description": "Toggle Night Wrider for the current site",
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      }
+    }
+  },
+  "content_scripts": [
+    {
+      "all_frames": true,
+      "js": [
+        "shared.js",
+        "content.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "description": "Dark mode for any website, with per-site settings, brightness/contrast/sepia/grayscale sliders, schedule, and two engines (Dynamic and Filter).",
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "128": "icons/icon128.png",
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png"
+  },
+  "manifest_version": 3,
+  "name": "Night Wrider \u2014 Dark Mode for Every Site",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "tabs"
+  ],
+  "version": "2.4.0"
+}
