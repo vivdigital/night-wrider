@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night Wrider</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="scanner" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div>
+      <h1>Night Wrider</h1>
+      <p id="site-name">—</p>
+    </div>
+    <label class="switch" title="Dark mode for this site">
+      <input type="checkbox" id="site-enabled">
+      <span class="track"></span>
+    </label>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="site" class="active">This site</button>
+    <button data-tab="sites">Sites <span id="sites-count" class="badge"></span></button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <div class="tab-page" id="tab-site">
+    <p id="site-note" class="note" hidden></p>
+    <section id="controls">
+      <div class="row">
+        <span>Engine</span>
+        <div class="segmented" id="mode">
+          <button data-mode="dynamic">Dynamic</button>
+          <button data-mode="filter">Filter</button>
+        </div>
+      </div>
+      <label class="slider">Brightness <output id="brightness-out"></output>
+        <input type="range" id="brightness" min="50" max="150" step="1">
+      </label>
+      <label class="slider">Contrast <output id="contrast-out"></output>
+        <input type="range" id="contrast" min="50" max="150" step="1">
+      </label>
+      <label class="slider">Sepia <output id="sepia-out"></output>
+        <input type="range" id="sepia" min="0" max="100" step="1">
+      </label>
+      <label class="slider">Grayscale <output id="grayscale-out"></output>
+        <input type="range" id="grayscale" min="0" max="100" step="1">
+      </label>
+      <div class="row buttons">
+        <button id="reset-site">Reset this site</button>
+        <button id="apply-all">Use as default everywhere</button>
+      </div>
+      <details>
+        <summary>Custom CSS for this site</summary>
+        <textarea id="custom-css" rows="4" spellcheck="false"
+          placeholder="/* e.g. .banner { display: none !important; } */"></textarea>
+        <div class="row buttons"><button id="save-css">Apply CSS</button></div>
+      </details>
+    </section>
+  </div>
+
+  <div class="tab-page" id="tab-sites" hidden>
+    <input type="search" id="site-search" placeholder="Search configured sites…">
+    <ul id="site-list"></ul>
+    <p id="site-list-empty" class="hint">Sites you customize will appear here.</p>
+  </div>
+
+  <div class="tab-page" id="tab-settings" hidden>
+    <section class="global">
+      <label><input type="checkbox" id="global-enabled"> Night Wrider on everywhere</label>
+      <label><input type="checkbox" id="auto-skip"> Leave already-dark sites alone</label>
+      <label><input type="checkbox" id="schedule-enabled"> Only during these hours</label>
+      <div class="row schedule">
+        <input type="time" id="schedule-start" value="19:00">
+        <span>to</span>
+        <input type="time" id="schedule-end" value="07:00">
+      </div>
+      <p class="hint">Alt+Shift+D toggles this site · Alt+Shift+A toggles everywhere.</p>
+      <div class="row buttons">
+        <button id="export">Export settings</button>
+        <button id="import">Import settings</button>
+        <input type="file" id="import-file" accept="application/json" hidden>
+      </div>
+    </section>
+  </div>
+
+  <script src="shared.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

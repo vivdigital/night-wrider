@@ -1,0 +1,357 @@
+// Night Wrider content script v2.4 — performance-first.
+// Fixes for Gmail-class heavy apps:
+//  - Slider changes update ONLY the stylesheet text, never a rescan.
+//  - Scanning is chunked across idle frames (no long blocking task).
+//  - Elements are scanned at most once (WeakSet), even across rescans.
+//  - The MutationObserver ignores our own style writes (no feedback loop)
+//    and only watches childList, not attributes.
+//  - mail.google.com gets a lite profile: smaller scan budget.
+// Shared defaults/presets/storage live in shared.js (loaded before this).
+(() => {
+  "use strict";
+  const IS_TOP = window.top === window;
+  // Embedded frames follow the top page's settings, not the embed's host:
+  // a comments/payment iframe inside a themed page should match the page.
+  let HOST = location.hostname;
+  if (!IS_TOP) {
+    try {
+      const origins = location.ancestorOrigins;
+      if (origins && origins.length) HOST = new URL(origins[origins.length - 1]).hostname;
+    } catch (e) {}
+  }
+  const STYLE_ID = "night-wrider-style";
+  const CUSTOM_ID = "night-wrider-custom";
+  const ATTR = "data-nw-fixed";
+  const LITE = HOST === "mail.google.com" || HOST === "calendar.google.com";
+  const MAX_FIX = LITE ? 2500 : 9000;
+  const CHUNK = LITE ? 250 : 600;
+
+  // ---------- colors ----------
+  function parseRGB(str) {
+    const m = /rgba?\(([^)]+)\)/.exec(str || "");
+    if (!m) return null;
+    const p = m[1].split(",").map(s => parseFloat(s));
+    if (p.length < 3 || p.some(isNaN)) return null;
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    let h = 0; const l = (mx + mn) / 2, d = mx - mn;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    if (d !== 0) {
+      if (mx === r) h = ((g - b) / d) % 6;
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    return { h, s, l };
+  }
+  const hslCss = (h, s, l, a) =>
+    a !== undefined && a < 1
+      ? `hsla(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%,${a})`
+      : `hsl(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%)`;
+  function darkenBg(c) {
+    const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
+    return hslCss(h, Math.min(s, 0.45), 0.06 + (1 - l) * 0.14, c.a);
+  }
+  function lightenText(c) {
+    const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
+    return hslCss(h, Math.min(s, 0.6), 0.90 - l * 0.35, c.a);
+  }
+  const luminance = c => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+
+  // ---------- sheets ----------
+  function baseSheet(s) {
+    return `
+      html { background: #121212 !important; color-scheme: dark !important;
+             filter: brightness(${s.brightness / 100}) contrast(${s.contrast / 100}) sepia(${s.sepia / 100}) grayscale(${s.grayscale / 100}) !important; }
+      body { background-color: #121212 !important; color: #e0e0e0 !important; }
+      a { color: #8ab4f8 !important; } a:visited { color: #c58af9 !important; }
+      input, textarea, select, button { color-scheme: dark !important; }
+      input::placeholder, textarea::placeholder { color: #8a8a8a !important; }
+      ::selection { background: #3c5a99 !important; color: #fff !important; }
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: #444 !important; border-radius: 6px; }
+      ::-webkit-scrollbar-track { background: #1a1a1a !important; }
+      hr { border-color: #3a3a3a !important; }`;
+  }
+  function filterSheet(s) {
+    const inv = `invert(1) hue-rotate(180deg) brightness(${s.brightness / 100}) contrast(${s.contrast / 100}) sepia(${s.sepia / 100}) grayscale(${s.grayscale / 100})`;
+    return `
+      html { filter: ${inv} !important; background: #111 !important; color-scheme: dark !important; }
+      /* iframes are NOT re-inverted: embedded light content should darken
+         with the page, and subframes skip theming in Filter mode so
+         nothing double-inverts. Photos/video are re-inverted to normal. */
+      img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }
+      .nw-photo-bg { filter: invert(1) hue-rotate(180deg) !important; }
+      .nw-photo-bg img, .nw-photo-bg video { filter: none !important; }`;
+  }
+
+  // ---------- dynamic engine (chunked, scan-once) ----------
+  const SKIP = new Set(["IMG","VIDEO","CANVAS","PICTURE","IFRAME","SOURCE","TRACK","EMBED","OBJECT","SCRIPT","STYLE","LINK","META","HEAD","TITLE"]);
+  let scanned = new WeakSet();
+  let fixedCount = 0;
+  let observer = null;
+  let queue = [];
+  let pumping = false;
+  // Original inline styles, so toggling off restores the page exactly
+  // instead of deleting styles the site itself set. WeakRefs so detached
+  // nodes (Gmail churn) can still be garbage-collected.
+  const originals = new WeakMap();
+  let fixedRefs = [];
+
+  function setProp(el, prop, value) {
+    let o = originals.get(el);
+    if (!o) { o = {}; originals.set(el, o); }
+    if (!(prop in o)) {
+      o[prop] = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
+    }
+    el.style.setProperty(prop, value, "important");
+  }
+
+  function fixElement(el) {
+    if (!el || el.nodeType !== 1 || SKIP.has(el.tagName) || scanned.has(el)) return;
+    scanned.add(el);
+    if (fixedCount >= MAX_FIX) return;
+    const cs = getComputedStyle(el);
+    let touched = false;
+    const bg = parseRGB(cs.backgroundColor);
+    if (bg && bg.a > 0.05) {
+      const { s, l } = rgbToHsl(bg.r, bg.g, bg.b);
+      // Darken light backgrounds; very light saturated ones too (pale
+      // yellow banners), but leave saturated mid-tone brand buttons.
+      if (l > 0.45 && (s < 0.6 || l > 0.68)) { setProp(el, "background-color", darkenBg(bg)); touched = true; }
+    }
+    if (cs.backgroundImage && cs.backgroundImage.includes("gradient")) {
+      const stop = parseRGB(cs.backgroundImage);
+      if (stop && rgbToHsl(stop.r, stop.g, stop.b).l > 0.45) {
+        setProp(el, "background-image", "none");
+        setProp(el, "background-color", darkenBg(stop));
+        touched = true;
+      }
+    }
+    const fg = parseRGB(cs.color);
+    if (fg) {
+      const { l } = rgbToHsl(fg.r, fg.g, fg.b);
+      if (l < 0.5) {
+        // Lighten dark text, saturated included (dark blue links, red
+        // errors) — hue is preserved, saturation capped in lightenText.
+        setProp(el, "color", lightenText(fg)); touched = true;
+      } else if (el.tagName === "A" && l > 0.65) {
+        // White-text button-links: pin their real color so the base
+        // sheet's link blue doesn't land on a colored button.
+        setProp(el, "color", cs.color); touched = true;
+      }
+    }
+    const bc = parseRGB(cs.borderTopColor);
+    if (bc && bc.a > 0.05) {
+      const { s, l } = rgbToHsl(bc.r, bc.g, bc.b);
+      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#3a3a3a"); touched = true; }
+    }
+    if (el.namespaceURI === "http://www.w3.org/2000/svg") {
+      for (const prop of ["fill", "stroke"]) {
+        const c = parseRGB(cs.getPropertyValue(prop));
+        if (c && c.a > 0.05) {
+          const { s, l } = rgbToHsl(c.r, c.g, c.b);
+          if (l < 0.4 && s < 0.35) { setProp(el, prop, "#d8d8d8"); touched = true; }
+        }
+      }
+    }
+    if (touched) { el.setAttribute(ATTR, "1"); fixedRefs.push(new WeakRef(el)); fixedCount++; }
+    if (el.shadowRoot) enqueue(el.shadowRoot.querySelectorAll("*"));
+  }
+
+  function enqueue(nodes) {
+    for (const n of nodes) if (n.nodeType === 1 && !scanned.has(n)) queue.push(n);
+    pump();
+  }
+  function pump() {
+    if (pumping || queue.length === 0) return;
+    pumping = true;
+    const step = () => {
+      const batch = queue.splice(0, CHUNK);
+      for (const el of batch) fixElement(el);
+      if (queue.length) (window.requestIdleCallback || requestAnimationFrame)(step, { timeout: 200 });
+      else pumping = false;
+    };
+    (window.requestIdleCallback || requestAnimationFrame)(step, { timeout: 200 });
+  }
+
+  function startObserver() {
+    if (observer) return;
+    observer = new MutationObserver(mutations => {
+      const fresh = [];
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          fresh.push(node);
+          if (node.querySelectorAll) fresh.push(...node.querySelectorAll("*"));
+        }
+      }
+      if (fresh.length) enqueue(fresh);
+    });
+    // childList only — observing attributes caused a feedback loop with
+    // our own inline-style writes and hammered Gmail.
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  function clearDynamic() {
+    if (observer) { observer.disconnect(); observer = null; }
+    queue = []; pumping = false; fixedCount = 0; scanned = new WeakSet();
+    for (const ref of fixedRefs) {
+      const el = ref.deref();
+      if (!el) continue;
+      const o = originals.get(el) || {};
+      for (const [prop, orig] of Object.entries(o)) {
+        if (orig.value) el.style.setProperty(prop, orig.value, orig.priority);
+        else el.style.removeProperty(prop);
+      }
+      originals.delete(el);
+      el.removeAttribute(ATTR);
+    }
+    fixedRefs = [];
+  }
+
+  function tagPhotoBackgrounds() {
+    const els = document.querySelectorAll("div,section,article,header,footer,li,a,span");
+    let i = 0;
+    const step = () => {
+      const end = Math.min(i + CHUNK, els.length);
+      for (; i < end; i++) {
+        const el = els[i];
+        if (el.classList.contains("nw-photo-bg")) continue;
+        const cs = getComputedStyle(el);
+        if (cs.backgroundImage && cs.backgroundImage.includes("url(")) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 120 && r.height > 80) el.classList.add("nw-photo-bg");
+        }
+      }
+      if (i < els.length) (window.requestIdleCallback || requestAnimationFrame)(step, { timeout: 200 });
+    };
+    step();
+  }
+
+  // ---------- apply ----------
+  let currentKey = null; // signature of structural settings (not sliders)
+  let isActive = false;
+
+  function remove() {
+    for (const id of [STYLE_ID, CUSTOM_ID]) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+    document.querySelectorAll(".nw-photo-bg").forEach(el => el.classList.remove("nw-photo-bg"));
+    clearDynamic();
+    currentKey = null;
+  }
+
+  function pageIsAlreadyDark() {
+    if (!document.body) return false;
+    // Sample what is actually on screen, not just <body>: dashboards like
+    // SMTP2GO have a dark sidebar/body but a white main area, which fooled
+    // the old body-only check into skipping the page entirely.
+    const pts = [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65]];
+    let dark = 0, light = 0;
+    for (const [fx, fy] of pts) {
+      let el = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
+      while (el && el !== document.documentElement) {
+        const bg = parseRGB(getComputedStyle(el).backgroundColor);
+        if (bg && bg.a > 0.05) {
+          if (luminance(bg) < 0.3) dark++; else light++;
+          break;
+        }
+        el = el.parentElement;
+      }
+    }
+    if (dark + light === 0) {
+      const bg = parseRGB(getComputedStyle(document.body).backgroundColor);
+      return !!(bg && bg.a > 0.05 && luminance(bg) < 0.25);
+    }
+    return dark > light;
+  }
+
+  function apply(state) {
+    const s = nrSettingsFor(state, HOST);
+    // Already-dark detection must not run on a page WE darkened: sampling
+    // our own output reads "dark" and used to switch the theme off on the
+    // next slider move or storage change. Only judge an unthemed page.
+    // An explicit per-site "on" also overrides the skip, so toggling a
+    // site on in the popup always does something. Filter mode skips dark
+    // pages too — inverting one turns it light.
+    const alreadyActive = currentKey && currentKey !== "off" && currentKey !== "pre";
+    const explicitOn = !!(state.sites[HOST] && state.sites[HOST].enabled === true);
+    const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn && pageIsAlreadyDark();
+    const active = state.globalEnabled && s.enabled && nrWithinSchedule(state) && !skipDark &&
+      // Subframes in Filter mode: the top page's inversion darkens the
+      // frame; theming inside it as well would double-invert.
+      (IS_TOP || s.mode !== "filter");
+    const key = active ? s.mode + "|" + (s.customCss || "") : "off";
+    isActive = !!active;
+
+    if (key === currentKey) {
+      // Only sliders moved: update the sheet text, no rescan. This was
+      // the big Gmail slowdown — every slider tick used to rescan the page.
+      const el = document.getElementById(STYLE_ID);
+      if (el && active) el.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
+      return;
+    }
+    remove();
+    currentKey = key;
+    if (!active) return;
+
+    const style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
+    (document.head || document.documentElement).appendChild(style);
+    if (s.customCss) {
+      const custom = document.createElement("style");
+      custom.id = CUSTOM_ID;
+      custom.textContent = s.customCss;
+      (document.head || document.documentElement).appendChild(custom);
+    }
+    const run = () => {
+      if (s.mode === "dynamic") { enqueue(document.body.querySelectorAll("*")); startObserver(); }
+      else tagPhotoBackgrounds();
+    };
+    if (document.body) run();
+    else document.addEventListener("DOMContentLoaded", run, { once: true });
+    if (IS_TOP) { try { sessionStorage.setItem("nw-on", "1"); } catch (e) {} }
+  }
+
+  let lastState = null;
+  async function loadAndApply() {
+    try {
+      lastState = await nrLoadForHost(HOST);
+      apply(lastState);
+      if (IS_TOP) {
+        try { sessionStorage.setItem("nw-on", isActive ? "1" : "0"); } catch (e) {}
+        // Truthful toolbar badge: reflects schedule and already-dark
+        // skips, which the background script can't see on its own.
+        chrome.runtime.sendMessage({ type: "nw-state", active: isActive }).catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  // Anti-flash on reload for sites themed last time.
+  try {
+    if (IS_TOP && sessionStorage.getItem("nw-on") === "1") {
+      const pre = document.createElement("style");
+      pre.id = STYLE_ID;
+      pre.textContent = "html{background:#121212!important;color-scheme:dark!important}";
+      document.documentElement.appendChild(pre);
+      currentKey = "pre"; // forces full apply once settings load
+    }
+  } catch (e) {}
+
+  loadAndApply();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "sync") return;
+    // Only react to the meta item or this page's own site item — moving a
+    // slider for another site shouldn't touch this page.
+    if (changes[NR_META_KEY] || changes[NR_SITE_PREFIX + HOST]) loadAndApply();
+  });
+  if (IS_TOP) {
+    setInterval(() => { if (lastState && lastState.schedule && lastState.schedule.enabled) loadAndApply(); }, 5 * 60 * 1000);
+  }
+})();
