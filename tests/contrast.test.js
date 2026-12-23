@@ -32,7 +32,8 @@ describe("contrast fixes (source)", () => {
   it("darkens the Google Sheets grid canvas in both engines", () => {
     assert.match(content, /IS_SHEETS/);
     assert.match(content, /GRID_CANVAS\} \{ filter: none !important; \}/);
-    assert.match(content, /GRID_CANVAS\} \{ filter: invert\(1\) hue-rotate\(180deg\) !important; \}/);
+    assert.match(content, /GRID_CANVAS\} \{ filter: \$\{CHARCOAL_INVERT\} !important; \}/);
+    assert.match(content, /CHARCOAL_INVERT = "invert\(0\.882\) hue-rotate\(180deg\)"/);
   });
 });
 
@@ -71,8 +72,29 @@ describe("contrast fixes (browser)", () => {
   });
 
   it("inverts the Sheets grid canvas in Dynamic mode and not in Filter mode", { skip }, () => {
-    assert.match(r.sheets.dynamicCanvasFilter, /invert\(1\)/);
+    assert.equal(r.sheets.dynamicCanvasFilter, "invert(0.882) hue-rotate(180deg)");
     assert.equal(r.sheets.filterCanvasFilter, "none");
+  });
+
+  it("uses the #1e1e1e charcoal base in Dynamic mode", { skip }, () => {
+    assert.equal(r.charcoal.dynamic.bodyBg, "rgb(30, 30, 30)");
+    assert.deepEqual(r.charcoal.dynamic.renderedBody, [30, 30, 30]);
+    // Pale red alert becomes a deep muted red, not near-black.
+    const m = r.charcoal.dynamic.alertBg.match(/\d+/g).map(Number);
+    assert.ok(m[0] >= 45 && m[0] <= 60 && m[1] >= 22 && m[1] <= 36 && m[1] === m[2], r.charcoal.dynamic.alertBg);
+  });
+
+  it("raises Filter mode's black floor to #1e1e1e and keeps fixed elements fixed", { skip }, () => {
+    assert.match(r.sheets.filterHtmlFilter, /url\("#night-wrider-charcoal-f"\)/);
+    assert.deepEqual(r.charcoal.filter.renderedBody, [30, 30, 30]);
+    assert.equal(r.charcoal.filter.fixedTopAfterScroll, 0);
+    assert.equal(r.charcoal.filter.offSvgPresent, false);
+    assert.deepEqual(r.charcoal.filter.offBody, [255, 255, 255]);
+  });
+
+  it("renders white Sheets cells as #1e1e1e in both engines", { skip }, () => {
+    assert.deepEqual(r.charcoal.sheetsDynamic.whiteCell, [30, 30, 30]);
+    assert.deepEqual(r.charcoal.sheetsFilter.whiteCell, [30, 30, 30]);
   });
 
   it("restores outlines and backgrounds when turned off", { skip }, () => {
