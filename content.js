@@ -1,4 +1,4 @@
-// Night Wrider content script v2.4.3 — performance-first.
+// Night Wrider content script v2.4.4 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -54,10 +54,8 @@
       : `hsl(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%)`;
   function darkenBg(c) {
     const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
-    // White lands on the #1e1e1e charcoal base (L 0.118); tinted light
-    // backgrounds (pale alerts) are lifted a little by their saturation so
-    // they read as deep muted colours instead of near-black.
-    return hslCss(h, Math.min(s, 0.30), 0.1176 + (1 - l) * 0.14 + Math.min(s, 1) * 0.04, c.a);
+    // White lands on the #181a1b charcoal base (L ~0.10).
+    return hslCss(h, Math.min(s, 0.45), 0.10 + (1 - l) * 0.14, c.a);
   }
   function lightenText(c) {
     const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
@@ -72,45 +70,20 @@
   // existing behaviour.
   const IS_SHEETS = /(^|\.)docs\.google\.com$/.test(HOST) && location.pathname.startsWith("/spreadsheets");
   const GRID_CANVAS = ".grid-container canvas, #waffle-grid-container canvas";
-  // invert(0.882) maps white to #1e1e1e (1 - 0.882 = 0.118 = 30/255).
-  const CHARCOAL_INVERT = "invert(0.882) hue-rotate(180deg)";
-  const CHARCOAL_ID = "night-wrider-charcoal";
-
-  // Filter mode inverts the whole page on <html>. An SVG filter referenced
-  // after the inversion raises the black floor to #1e1e1e. It stays on
-  // <html> because a filter on <body> would break position:fixed.
-  function ensureCharcoalFilter() {
-    if (document.getElementById(CHARCOAL_ID)) return;
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.id = CHARCOAL_ID;
-    svg.setAttribute("aria-hidden", "true");
-    svg.style.cssText = "position:absolute!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important";
-    const filter = document.createElementNS(NS, "filter");
-    filter.id = CHARCOAL_ID + "-f";
-    filter.setAttribute("color-interpolation-filters", "sRGB");
-    const flood = document.createElementNS(NS, "feFlood");
-    flood.setAttribute("flood-color", "#1e1e1e");
-    flood.setAttribute("result", "nw-base");
-    const blend = document.createElementNS(NS, "feBlend");
-    blend.setAttribute("in", "SourceGraphic");
-    blend.setAttribute("in2", "nw-base");
-    blend.setAttribute("mode", "lighten");
-    filter.append(flood, blend);
-    svg.appendChild(filter);
-    document.documentElement.appendChild(svg);
-  }
-  function removeCharcoalFilter() {
-    const svg = document.getElementById(CHARCOAL_ID);
-    if (svg) svg.remove();
-  }
+  // Sheets grid canvas. Dynamic mode: invert(0.902) maps a white cell to
+  // ~rgb(25,25,25), close to the #181a1b base, and black text to ~230.
+  // Filter mode: <html> already applies invert(1) hue-rotate(180deg), so
+  // the grid canvas gets a small invert(0.098) that lands white cells on
+  // the same charcoal while keeping hues (no hue-rotate here).
+  const SHEETS_CANVAS_DYNAMIC = "invert(0.902) hue-rotate(180deg)";
+  const SHEETS_CANVAS_FILTER = "invert(0.098)";
 
   function effectiveBg(el) {
     for (let n = el; n && n.nodeType === 1; n = n.parentElement || (n.getRootNode() && n.getRootNode().host)) {
       const c = parseRGB(getComputedStyle(n).backgroundColor);
       if (c && c.a > 0.5) return c;
     }
-    return { r: 30, g: 30, b: 30, a: 1 }; // #1e1e1e base
+    return { r: 24, g: 26, b: 27, a: 1 }; // #181a1b base
   }
   function isButtonLike(el) {
     const tag = el.tagName;
@@ -129,9 +102,9 @@
     const adj = nrSliderFilterValue(s);
     const filterRule = adj ? `filter: ${adj} !important;` : "";
     return `
-      html { background: #1e1e1e !important; color-scheme: dark !important;
+      html { background: #181a1b !important; color-scheme: dark !important;
              ${filterRule} }
-      body { background-color: #1e1e1e !important; color: #e0e0e0 !important; }
+      body { background-color: #181a1b !important; color: #e8e6e3 !important; }
       /* Links are not blanket-recoloured: the scanner lightens dark link
          text while keeping its hue, so neutral nav links (black text)
          stay neutral instead of turning link-blue. */
@@ -139,27 +112,28 @@
       input::placeholder, textarea::placeholder { color: #8a8a8a !important; }
       ::selection { background: #3c5a99 !important; color: #fff !important; }
       ::-webkit-scrollbar { width: 12px; height: 12px; }
-      ::-webkit-scrollbar-thumb { background: #4a4a4a !important; border-radius: 6px; }
-      ::-webkit-scrollbar-track { background: #252526 !important; }
-      hr { border-color: #3e3e42 !important; }${IS_SHEETS ? `
-      ${GRID_CANVAS} { filter: ${CHARCOAL_INVERT} !important; }` : ""}`;
+      ::-webkit-scrollbar-thumb { background: #484c4f !important; border-radius: 6px; }
+      ::-webkit-scrollbar-track { background: #1e2022 !important; }
+      hr { border-color: #35383a !important; }${IS_SHEETS ? `
+      ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_DYNAMIC} !important; }` : ""}`;
   }
   function filterSheet(s) {
     const adj = nrSliderFilterValue(s);
-    // Full inversion turns white into pure black. The charcoal SVG filter
-    // then lightens every channel to at least #1e1e1e (per-channel
-    // "lighten"), so white pages become charcoal while light text and
-    // photo highlights are untouched.
-    const inv = `invert(1) hue-rotate(180deg) url("#${CHARCOAL_ID}-f")${adj ? " " + adj : ""}`;
+    // Plain CSS inversion only. v2.4.3 appended an SVG reference filter
+    // here to lift black to charcoal; Chromium mis-painted Google Sheets
+    // with it (menu bar/toolbar vanished, sheet tab bar drawn twice), so
+    // <html> must keep a CSS-only filter.
+    const inv = `invert(1) hue-rotate(180deg)${adj ? " " + adj : ""}`;
     return `
-      html { filter: ${inv} !important; background: #1e1e1e !important; color-scheme: dark !important; }
+      html { filter: ${inv} !important; background: #181a1b !important; color-scheme: dark !important; }
       /* iframes are NOT re-inverted: embedded light content should darken
          with the page, and subframes skip theming in Filter mode so
          nothing double-inverts. Photos/video are re-inverted to normal. */
       img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }${IS_SHEETS ? `
-      /* Sheets grid: cancel the canvas re-inversion so the page
-         inversion darkens the cells too. */
-      ${GRID_CANVAS} { filter: none !important; }` : ""}
+      /* Sheets grid: the page inversion darkens the cells; a slight
+         invert on the canvas lifts white cells from black to the
+         #181a1b charcoal without touching hues. */
+      ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_FILTER} !important; }` : ""}
       .nw-photo-bg { filter: invert(1) hue-rotate(180deg) !important; }
       .nw-photo-bg img, .nw-photo-bg video { filter: none !important; }`;
   }
@@ -233,7 +207,7 @@
     const bc = parseRGB(cs.borderTopColor);
     if (bc && bc.a > 0.05) {
       const { s, l } = rgbToHsl(bc.r, bc.g, bc.b);
-      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#3e3e42"); touched = true; }
+      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#35383a"); touched = true; }
     }
     if (el.namespaceURI === "http://www.w3.org/2000/svg") {
       for (const prop of ["fill", "stroke"]) {
@@ -253,7 +227,7 @@
   }
 
   // Luminance gap below which a dark fill/border is treated as blending
-  // into the surface behind. Black on the #1e1e1e base differs by ~0.118
+  // into the surface behind. Black on the #181a1b base differs by ~0.10
   // yet is only ~1.2:1 contrast, so the old 0.1 cut-off is raised.
   const BTN_BLEND = 0.16;
 
@@ -399,7 +373,6 @@
       if (el) el.remove();
     }
     document.querySelectorAll(".nw-photo-bg").forEach(el => el.classList.remove("nw-photo-bg"));
-    removeCharcoalFilter();
     clearDynamic();
     currentKey = null;
   }
@@ -451,7 +424,7 @@
     if (document.getElementById(STYLE_ID)) return;
     const pre = document.createElement("style");
     pre.id = STYLE_ID;
-    pre.textContent = "html{background:#1e1e1e!important;color-scheme:dark!important}";
+    pre.textContent = "html{background:#181a1b!important;color-scheme:dark!important}";
     (document.head || document.documentElement).appendChild(pre);
     currentKey = "pre";
   }
@@ -492,7 +465,6 @@
     currentKey = key;
     writeFlashFlag(isActive);
     if (!active) return;
-    if (s.mode === "filter") ensureCharcoalFilter();
 
     const style = document.createElement("style");
     style.id = STYLE_ID;

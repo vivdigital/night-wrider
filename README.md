@@ -1,4 +1,4 @@
-# Night Wrider — dark mode for every site (v2.4.3)
+# Night Wrider — dark mode for every site (v2.4.4)
 
 ## Update
 
@@ -22,6 +22,11 @@ icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
 `npm test`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## What's new in v2.4.4
+
+- Fixed Google Sheets losing its menu bar and toolbar, with the sheet tab bar drawn twice, in Filter mode.
+- The default dark base is now `#181a1b`, a deeper charcoal than `#1e1e1e`, with crisper contrast on the Sheets grid.
 
 ## What's new in v2.4.3
 
