@@ -84,11 +84,21 @@ async def main():
     out = {}
     async with async_playwright() as p:
         kwargs = {"headless": True}
+        # Prefer an installed Chrome/Chromium (local boxes), and fall back
+        # to Playwright's bundled Chromium (GitHub Actions after
+        # `playwright install chromium`).
+        browser = None
+        attempts = []
         if CHROME:
-            kwargs["executable_path"] = CHROME
-        try:
-            browser = await p.chromium.launch(**kwargs)
-        except Exception:
+            attempts.append({**kwargs, "executable_path": CHROME})
+        attempts.append(dict(kwargs))
+        for kw in attempts:
+            try:
+                browser = await p.chromium.launch(**kw)
+                break
+            except Exception as e:
+                print(f"launch failed ({kw.get('executable_path', 'bundled chromium')}): {e}", file=sys.stderr)
+        if browser is None:
             sys.exit(3)
         ctx = await browser.new_context()
         await ctx.add_init_script(MOCK)
