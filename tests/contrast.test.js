@@ -39,7 +39,7 @@ describe("contrast fixes (source)", () => {
     assert.match(content, /IS_SHEETS/);
     assert.match(content, /GRID_CANVAS\} \{ filter: \$\{SHEETS_CANVAS_FILTER\} !important; \}/);
     assert.match(content, /GRID_CANVAS\} \{ filter: \$\{SHEETS_CANVAS_DYNAMIC\} !important; \}/);
-    assert.match(content, /SHEETS_CANVAS_DYNAMIC = "invert\(0\.902\) hue-rotate\(180deg\)"/);
+    assert.match(content, /SHEETS_CANVAS_DYNAMIC = "invert\(0\.914\) hue-rotate\(180deg\)"/);
   });
 });
 
@@ -78,13 +78,13 @@ describe("contrast fixes (browser)", () => {
   });
 
   it("inverts the Sheets grid canvas in Dynamic mode and not in Filter mode", { skip }, () => {
-    assert.equal(r.sheets.dynamicCanvasFilter, "invert(0.902) hue-rotate(180deg)");
-    assert.equal(r.sheets.filterCanvasFilter, "invert(0.098)");
+    assert.equal(r.sheets.dynamicCanvasFilter, "invert(0.914) hue-rotate(180deg)");
+    assert.equal(r.sheets.filterCanvasFilter, "invert(0.086)");
   });
 
-  it("uses the #181a1b charcoal base in Dynamic mode", { skip }, () => {
-    assert.equal(r.charcoal.dynamic.bodyBg, "rgb(24, 26, 27)");
-    assert.deepEqual(r.charcoal.dynamic.renderedBody, [24, 26, 27]);
+  it("uses the neutral #121212 obsidian base in Dynamic mode", { skip }, () => {
+    assert.equal(r.charcoal.dynamic.bodyBg, "rgb(18, 18, 18)");
+    assert.deepEqual(r.charcoal.dynamic.renderedBody, [18, 18, 18]);
     // Pale red alert stays a deep, saturated red (saturation cap 0.45).
     const m = r.charcoal.dynamic.alertBg.match(/\d+/g).map(Number);
     assert.ok(m[0] > m[1] + 15 && m[1] === m[2] && m[0] < 70, r.charcoal.dynamic.alertBg);
@@ -103,7 +103,8 @@ describe("contrast fixes (browser)", () => {
   it("renders crisp charcoal Sheets cells in both engines", { skip }, () => {
     for (const k of ["sheetsDynamic", "sheetsFilter"]) {
       const c = r.charcoal[k];
-      for (const ch of c.whiteCell) assert.ok(ch >= 20 && ch <= 30, k + " white " + c.whiteCell);
+      for (const ch of c.whiteCell) assert.ok(ch >= 18 && ch <= 26, k + " white " + c.whiteCell);
+      assert.ok(Math.max(...c.whiteCell) - Math.min(...c.whiteCell) <= 1, k + " neutral " + c.whiteCell);
       for (const ch of c.blackText) assert.ok(ch >= 225, k + " black " + c.blackText);
       const [br, bg, bb] = c.blueLink;
       assert.ok(bb > br + 80 && bb > bg + 40, k + " blue " + c.blueLink);
@@ -112,6 +113,41 @@ describe("contrast fixes (browser)", () => {
       assert.equal(c.svgCount, 0);
       assert.doesNotMatch(c.htmlFilter, /url\(/);
     }
+  });
+
+  const neutral = (p) => Math.max(...p) - Math.min(...p) <= 2;
+
+  it("neutralises pale blue Google chrome into neutral graphite in both modes", { skip }, () => {
+    for (const m of ["dynamic", "filter"]) {
+      const o = r.obsidian[m];
+      assert.ok(neutral(o.paleBlueHeader), m + " header " + o.paleBlueHeader);
+      assert.ok(neutral(o.paleBlueSide), m + " side " + o.paleBlueSide);
+      assert.ok(m === "filter" || o.card[0] >= 26, m + " card elevated " + o.card + " vs " + o.body);
+      assert.ok(o.alert[0] > o.alert[1] + 15, m + " alert keeps red " + o.alert);
+      assert.ok(o.badge[1] > o.badge[0] + 15, m + " badge keeps green " + o.badge);
+    }
+    assert.deepEqual(r.charcoal.dynamic.renderedBody, [18, 18, 18]);
+    assert.ok(r.obsidian.dynamic.card[0] >= 26, "card " + r.obsidian.dynamic.card);
+  });
+
+  it("renders hyperlinks bright white in both modes", { skip }, () => {
+    assert.equal(r.obsidian.dynamic.link, "rgb(255, 255, 255)");
+    assert.equal(r.obsidian.dynamic.visitedish, "rgb(255, 255, 255)");
+    // Filter mode paints links black before inversion, which renders white.
+    assert.equal(r.obsidian.filter.link, "rgb(0, 0, 0)");
+    assert.deepEqual(r.obsidian.filter.linkShot, [255, 255, 255]);
+    assert.deepEqual(r.obsidian.dynamic.linkShot, [255, 255, 255]);
+    // Button-like link keeps its solid blue fill and white label.
+    assert.equal(r.obsidian.dynamic.buttonLink[0], "rgb(255, 255, 255)");
+    assert.equal(r.obsidian.dynamic.buttonLink[1], "rgb(26, 115, 232)");
+  });
+
+  it("keeps hovered table rows and list items dark in Dynamic mode", { skip }, () => {
+    const o = r.obsidian.dynamic;
+    for (const ch of o.hoverRow) assert.ok(ch >= 28 && ch <= 44, "hover row " + o.hoverRow);
+    assert.ok(neutral(o.hoverRow), "hover row neutral " + o.hoverRow);
+    for (const ch of o.hoverLi) assert.ok(ch <= 60, "hover li " + o.hoverLi);
+    assert.ok(o.hoverBadge[1] > o.hoverBadge[0] + 15, "badge kept " + o.hoverBadge);
   });
 
   it("restores outlines and backgrounds when turned off", { skip }, () => {
