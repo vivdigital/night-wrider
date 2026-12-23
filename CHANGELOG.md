@@ -7,6 +7,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.6] - 2026-12-23
+
+### Changed
+- Popup restyled from navy (`#1c1c2e`, `#2a2a44`) to neutral Obsidian: `#121212` base, `#1a1a1a`/`#1f1f1f`/`#242424` surfaces, `#2e2e2e`/`#363636` borders, `#f5f5f5` text, `#9a9a9a` muted labels. KITT red accent unchanged.
+
+### Fixed
+- CI installs Playwright, Chromium and Pillow so the browser contrast tests run instead of being skipped. The fixture falls back to Playwright's bundled Chromium when no system Chrome is found, and `NW_REQUIRE_BROWSER=1` (set in CI) turns a missing browser into a failure.
+
 ## [2.4.5] - 2026-12-23
 
 ### Fixed
