@@ -1,4 +1,4 @@
-// Night Wrider content script v2.4 — performance-first.
+// Night Wrider content script v2.4.1 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -22,6 +22,7 @@
   const STYLE_ID = "night-wrider-style";
   const CUSTOM_ID = "night-wrider-custom";
   const ATTR = "data-nw-fixed";
+  const FLASH_KEY = "nightWrider:flash:" + HOST;
   const LITE = HOST === "mail.google.com" || HOST === "calendar.google.com";
   const MAX_FIX = LITE ? 2500 : 9000;
   const CHUNK = LITE ? 250 : 600;
@@ -63,9 +64,11 @@
 
   // ---------- sheets ----------
   function baseSheet(s) {
+    const adj = nrSliderFilterValue(s);
+    const filterRule = adj ? `filter: ${adj} !important;` : "";
     return `
       html { background: #121212 !important; color-scheme: dark !important;
-             filter: brightness(${s.brightness / 100}) contrast(${s.contrast / 100}) sepia(${s.sepia / 100}) grayscale(${s.grayscale / 100}) !important; }
+             ${filterRule} }
       body { background-color: #121212 !important; color: #e0e0e0 !important; }
       a { color: #8ab4f8 !important; } a:visited { color: #c58af9 !important; }
       input, textarea, select, button { color-scheme: dark !important; }
@@ -77,7 +80,8 @@
       hr { border-color: #3a3a3a !important; }`;
   }
   function filterSheet(s) {
-    const inv = `invert(1) hue-rotate(180deg) brightness(${s.brightness / 100}) contrast(${s.contrast / 100}) sepia(${s.sepia / 100}) grayscale(${s.grayscale / 100})`;
+    const adj = nrSliderFilterValue(s);
+    const inv = `invert(1) hue-rotate(180deg)${adj ? " " + adj : ""}`;
     return `
       html { filter: ${inv} !important; background: #111 !important; color-scheme: dark !important; }
       /* iframes are NOT re-inverted: embedded light content should darken
@@ -95,11 +99,17 @@
   let observer = null;
   let queue = [];
   let pumping = false;
+  let scanToken = 0;
+  let photoToken = 0;
   // Original inline styles, so toggling off restores the page exactly
   // instead of deleting styles the site itself set. WeakRefs so detached
   // nodes (Gmail churn) can still be garbage-collected.
   const originals = new WeakMap();
   let fixedRefs = [];
+
+  function scheduleIdle(fn) {
+    (window.requestIdleCallback || (cb => requestAnimationFrame(() => cb())))(fn, { timeout: 200 });
+  }
 
   function setProp(el, prop, value) {
     let o = originals.get(el);
@@ -169,13 +179,16 @@
   function pump() {
     if (pumping || queue.length === 0) return;
     pumping = true;
+    const token = scanToken;
     const step = () => {
+      if (token !== scanToken) return;
       const batch = queue.splice(0, CHUNK);
       for (const el of batch) fixElement(el);
-      if (queue.length) (window.requestIdleCallback || requestAnimationFrame)(step, { timeout: 200 });
+      if (token !== scanToken) return;
+      if (queue.length) scheduleIdle(step);
       else pumping = false;
     };
-    (window.requestIdleCallback || requestAnimationFrame)(step, { timeout: 200 });
+    scheduleIdle(step);
   }
 
   function startObserver() {
@@ -197,6 +210,7 @@
   }
 
   function clearDynamic() {
+    scanToken++;
     if (observer) { observer.disconnect(); observer = null; }
     queue = []; pumping = false; fixedCount = 0; scanned = new WeakSet();
     for (const ref of fixedRefs) {
@@ -214,9 +228,11 @@
   }
 
   function tagPhotoBackgrounds() {
+    const token = ++photoToken;
     const els = document.querySelectorAll("div,section,article,header,footer,li,a,span");
     let i = 0;
     const step = () => {
+      if (token !== photoToken) return;
       const end = Math.min(i + CHUNK, els.length);
       for (; i < end; i++) {
         const el = els[i];
@@ -227,7 +243,8 @@
           if (r.width > 120 && r.height > 80) el.classList.add("nw-photo-bg");
         }
       }
-      if (i < els.length) (window.requestIdleCallback || requestAnimationFrame)(step, { timeout: 200 });
+      if (token !== photoToken) return;
+      if (i < els.length) scheduleIdle(step);
     };
     step();
   }
@@ -235,8 +252,11 @@
   // ---------- apply ----------
   let currentKey = null; // signature of structural settings (not sliders)
   let isActive = false;
+  let skippedDark = false;
+  let applySeq = 0;
 
   function remove() {
+    photoToken++;
     for (const id of [STYLE_ID, CUSTOM_ID]) {
       const el = document.getElementById(id);
       if (el) el.remove();
@@ -271,6 +291,37 @@
     return dark > light;
   }
 
+  function waitForBody() {
+    if (document.body) return Promise.resolve();
+    return new Promise(resolve => {
+      const finish = () => {
+        if (!document.body) return;
+        obs.disconnect();
+        resolve();
+      };
+      const obs = new MutationObserver(finish);
+      obs.observe(document.documentElement, { childList: true, subtree: true });
+      document.addEventListener("DOMContentLoaded", () => {
+        obs.disconnect();
+        resolve();
+      }, { once: true });
+      setTimeout(() => { obs.disconnect(); resolve(); }, 4000);
+    });
+  }
+
+  function injectPreStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    const pre = document.createElement("style");
+    pre.id = STYLE_ID;
+    pre.textContent = "html{background:#121212!important;color-scheme:dark!important}";
+    (document.head || document.documentElement).appendChild(pre);
+    currentKey = "pre";
+  }
+
+  function writeFlashFlag(on) {
+    try { chrome.storage.local.set({ [FLASH_KEY]: !!on }); } catch (e) {}
+  }
+
   function apply(state) {
     const s = nrSettingsFor(state, HOST);
     // Already-dark detection must not run on a page WE darkened: sampling
@@ -282,7 +333,9 @@
     const alreadyActive = currentKey && currentKey !== "off" && currentKey !== "pre";
     const explicitOn = !!(state.sites[HOST] && state.sites[HOST].enabled === true);
     const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn && pageIsAlreadyDark();
-    const active = state.globalEnabled && s.enabled && nrWithinSchedule(state) && !skipDark &&
+    skippedDark = !!skipDark;
+    const inSchedule = nrWithinSchedule(state);
+    const active = state.globalEnabled && s.enabled && inSchedule && !skipDark &&
       // Subframes in Filter mode: the top page's inversion darkens the
       // frame; theming inside it as well would double-invert.
       (IS_TOP || s.mode !== "filter");
@@ -294,10 +347,12 @@
       // the big Gmail slowdown — every slider tick used to rescan the page.
       const el = document.getElementById(STYLE_ID);
       if (el && active) el.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
+      writeFlashFlag(isActive);
       return;
     }
     remove();
     currentKey = key;
+    writeFlashFlag(isActive);
     if (!active) return;
 
     const style = document.createElement("style");
@@ -311,21 +366,32 @@
       (document.head || document.documentElement).appendChild(custom);
     }
     const run = () => {
+      if (currentKey !== key) return;
       if (s.mode === "dynamic") { enqueue(document.body.querySelectorAll("*")); startObserver(); }
       else tagPhotoBackgrounds();
     };
     if (document.body) run();
     else document.addEventListener("DOMContentLoaded", run, { once: true });
-    if (IS_TOP) { try { sessionStorage.setItem("nw-on", "1"); } catch (e) {} }
   }
 
   let lastState = null;
   async function loadAndApply() {
+    const seq = ++applySeq;
     try {
       lastState = await nrLoadForHost(HOST);
+      if (seq !== applySeq) return;
+      const s = nrSettingsFor(lastState, HOST);
+      const explicitOn = !!(lastState.sites[HOST] && lastState.sites[HOST].enabled === true);
+      const maySkipDark = lastState.autoSkipDark && !explicitOn;
+      // document_start has no <body> yet, so already-dark sampling would
+      // always miss. Keep flash-prevention up, then judge once body exists.
+      if (maySkipDark && !document.body) {
+        if (lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState)) injectPreStyle();
+        await waitForBody();
+        if (seq !== applySeq) return;
+      }
       apply(lastState);
       if (IS_TOP) {
-        try { sessionStorage.setItem("nw-on", isActive ? "1" : "0"); } catch (e) {}
         // Truthful toolbar badge: reflects schedule and already-dark
         // skips, which the background script can't see on its own.
         chrome.runtime.sendMessage({ type: "nw-state", active: isActive }).catch(() => {});
@@ -333,15 +399,13 @@
     } catch (e) {}
   }
 
-  // Anti-flash on reload for sites themed last time.
+  // Anti-flash on reload for sites themed last time. Extension storage is
+  // invisible to the page. storage.session is not exposed to content
+  // scripts by default, so the flag lives in storage.local.
   try {
-    if (IS_TOP && sessionStorage.getItem("nw-on") === "1") {
-      const pre = document.createElement("style");
-      pre.id = STYLE_ID;
-      pre.textContent = "html{background:#121212!important;color-scheme:dark!important}";
-      document.documentElement.appendChild(pre);
-      currentKey = "pre"; // forces full apply once settings load
-    }
+    chrome.storage.local.get(FLASH_KEY).then(data => {
+      if (data && data[FLASH_KEY]) injectPreStyle();
+    }).catch(() => {});
   } catch (e) {}
 
   loadAndApply();
@@ -351,7 +415,12 @@
     // slider for another site shouldn't touch this page.
     if (changes[NR_META_KEY] || changes[NR_SITE_PREFIX + HOST]) loadAndApply();
   });
-  if (IS_TOP) {
-    setInterval(() => { if (lastState && lastState.schedule && lastState.schedule.enabled) loadAndApply(); }, 5 * 60 * 1000);
-  }
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === "nw-get-state") {
+      sendResponse({ active: isActive, skippedDark, inSchedule: lastState ? nrWithinSchedule(lastState) : true });
+    }
+  });
+  // Schedule windows are time-based, so every frame must re-check — not
+  // just the top frame — or iframes stay themed after hours.
+  setInterval(() => { if (lastState && lastState.schedule && lastState.schedule.enabled) loadAndApply(); }, 5 * 60 * 1000);
 })();
