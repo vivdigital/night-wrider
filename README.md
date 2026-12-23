@@ -1,4 +1,4 @@
-# Night Wrider — dark mode for every site (v2.4.5)
+# Night Wrider — dark mode for every site (v2.4.6)
 
 ## Update
 
@@ -22,6 +22,11 @@ icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
 `npm test`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## What's new in v2.4.6
+
+- Popup restyled from navy to the neutral Obsidian palette; the KITT red accent is unchanged.
+- CI now installs Playwright and Chromium and runs the browser contrast tests (a missing browser fails CI instead of skipping).
 
 ## What's new in v2.4.5
 
