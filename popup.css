@@ -29,7 +29,7 @@ section { margin-top: 14px; }
 .global input { accent-color: #ff3131; }
 .hint { color: #9a9ab0; font-size: 12px; margin: 6px 0 0; }
 h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #9a9ab0; margin: 0 0 6px; }
-#site-list { list-style: none; margin: 0; padding: 0; max-height: 140px; overflow-y: auto; }
+#site-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
 #site-list li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid #2a2a44; }
 #site-list .dot { width: 8px; height: 8px; border-radius: 50%; background: #55556e; flex: none; }
 #site-list .dot.on { background: #ff3131; }
@@ -73,7 +73,8 @@ textarea {
   width: 100%; margin: 12px 0 4px; background: #14142a; color: #e8e8f0;
   border: 1px solid #35355a; border-radius: 8px; padding: 8px 10px; font: inherit;
 }
-#site-list { max-height: 300px; }
+#site-status { margin: 8px 0 0; }
+#site-status.on { color: #ff8a8a; }
 
 /* KITT scanner in the header */
 .scanner {

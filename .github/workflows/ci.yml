@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install icon tooling
+        run: pip install Pillow
+      - name: Confirm icon generator still runs
+        run: python3 tools/make_icons.py && git checkout -- icons
+      - name: Unit tests
+        run: npm test
+      - name: Validate manifest and icons
+        run: python3 tools/validate_extension.py
+      - name: Build zip
+        run: python3 tools/pack.py
+      - name: Verify zip contents
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          needed = {
+              "manifest.json", "background.js", "content.js", "shared.js",
+              "popup.html", "popup.js", "popup.css",
+              "icons/icon16.png", "icons/icon32.png", "icons/icon48.png", "icons/icon128.png",
+          }
+          with zipfile.ZipFile("night-wrider.zip") as zf:
+              names = set(zf.namelist())
+          missing = needed - names
+          if missing:
+              raise SystemExit(f"zip missing {sorted(missing)}")
+          print("zip contains", len(names), "files")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: night-wrider
+          path: night-wrider.zip
