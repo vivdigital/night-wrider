@@ -52,9 +52,7 @@
   "manifest_version": 3,
   "name": "Night Wrider \u2014 Dark Mode for Every Site",
   "permissions": [
-    "storage",
-    "activeTab",
-    "tabs"
+    "storage"
   ],
-  "version": "2.4.0"
+  "version": "2.4.1"
 }
