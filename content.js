@@ -1,4 +1,4 @@
-// Night Wrider content script v2.4.1 — performance-first.
+// Night Wrider content script v2.4.2 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).

@@ -1,4 +1,4 @@
-# Night Wrider — dark mode for every site (v2.4.1)
+# Night Wrider — dark mode for every site (v2.4.2)
 
 ## Update
 
@@ -22,6 +22,14 @@ icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
 `npm test`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## What's new in v2.4.2
+
+- Light alert banners that appear or change colour after the page loads are darkened, so their text stays readable.
+- Dark buttons on dark cards get a subtle light outline.
+- Neutral navigation links stay light grey instead of turning link blue.
+- Google Sheets: the cell grid goes dark along with the toolbar, in both Dynamic and Filter mode.
+- The Grayscale slider now sits above the Sepia slider in the popup (Grayscale still defaults to 0%).
 
 ## What's new in v2.4.1
 
