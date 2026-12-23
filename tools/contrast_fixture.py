@@ -130,7 +130,9 @@ async def main():
             await cp.evaluate("window.__store['nightWrider:meta'] = { globalEnabled: false }; window.__chg({'nightWrider:meta': {}}, 'sync')")
             await cp.wait_for_timeout(800)
             res["offBody"] = pixel(await cp.screenshot(), 850, 500)
-            res["offSvgPresent"] = await cp.evaluate("!!document.getElementById('night-wrider-charcoal')")
+            res["svgCount"] = await cp.evaluate("document.querySelectorAll('svg').length")
+            res["htmlFilter"] = await cp.evaluate("getComputedStyle(document.documentElement).filter")
+            res["fixedTopWhileOn"] = None
             charcoal[mode] = res
             await cp.close()
         for mode in ("dynamic", "filter"):
@@ -140,9 +142,14 @@ async def main():
             if mode == "dynamic":
                 await sp.evaluate("window.__store['nightWrider:site:docs.google.com'] = { enabled: true, mode: 'dynamic' }")
             await inject(sp)
-            await sp.evaluate("(()=>{const c=document.getElementById('grid').getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,400,200);})()")
+            await sp.evaluate("(()=>{const c=document.getElementById('grid').getContext('2d');['#ffffff','#000000','#1155cc','#e1e1e1'].forEach((col,i)=>{c.fillStyle=col;c.fillRect(i*100,0,100,200)});})()")
             b = await sp.locator("#grid").screenshot()
-            charcoal["sheets" + mode.capitalize()] = {"whiteCell": pixel(b, 40, 100)}
+            charcoal["sheets" + mode.capitalize()] = {
+                "whiteCell": pixel(b, 50, 100), "blackText": pixel(b, 150, 100),
+                "blueLink": pixel(b, 250, 100), "gridline": pixel(b, 350, 100),
+                "htmlFilter": await sp.evaluate("getComputedStyle(document.documentElement).filter"),
+                "svgCount": await sp.evaluate("document.querySelectorAll('svg').length"),
+            }
             await sp.close()
         out["charcoal"] = charcoal
         await browser.close()
