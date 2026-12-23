@@ -1,4 +1,4 @@
-// Night Wrider popup v2.4.3 — slider saves are debounced so dragging a slider
+// Night Wrider popup v2.4.4 — slider saves are debounced so dragging a slider
 // doesn't hammer storage (and the page) on every tick.
 const $ = id => document.getElementById(id);
 let state, hostname = "", settings, tabId = null;

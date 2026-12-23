@@ -7,6 +7,18 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.4] - 2026-12-23
+
+### Fixed
+
+- Google Sheets lost its menu bar and formatting toolbar in Filter mode (the default for docs.google.com), and the sheet tab bar was drawn under the title as well as at the bottom. v2.4.3 added an SVG reference filter to the Filter-mode filter on `<html>` and injected the SVG into the page. That combination made Chromium mis-paint the Sheets chrome. The SVG filter and the injection are removed, and `<html>` uses a plain CSS filter again.
+
+### Changed
+
+- The default dark base is `#181a1b` (Dark Reader's charcoal) instead of `#1e1e1e`, which looked washed out. Text is `#e8e6e3`, borders and `<hr>` are `#35383a`, and scrollbars use a `#1e2022` track with a `#484c4f` thumb.
+- Dynamic mode restores the 0.45 saturation cap and the original lightness curve, starting at `#181a1b`, so tinted backgrounds keep their colour.
+- Google Sheets grid: white cells render as about rgb(25, 25, 25) and black cell text as about rgb(230, 230, 230) in both modes, instead of v2.4.3's rgb(30, 30, 30) cells with rgb(225) text. Dynamic mode uses `invert(0.902) hue-rotate(180deg)` on the grid canvas. Filter mode uses `invert(0.098)` on the grid canvas only.
+
 ## [2.4.3] - 2026-12-23
 
 ### Changed
