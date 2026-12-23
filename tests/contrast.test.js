@@ -29,11 +29,17 @@ describe("contrast fixes (source)", () => {
     assert.match(content, /setProp\(el, "outline", "1px solid rgba\(255, 255, 255, 0\.55\)"\)/);
   });
 
+  it("never attaches an SVG url(#...) filter or injects an SVG filter (Sheets chrome regression)", () => {
+    assert.doesNotMatch(content, /url\(\s*["']?#/);
+    assert.doesNotMatch(content, /night-wrider-charcoal/);
+    assert.doesNotMatch(content, /createElementNS/);
+  });
+
   it("darkens the Google Sheets grid canvas in both engines", () => {
     assert.match(content, /IS_SHEETS/);
-    assert.match(content, /GRID_CANVAS\} \{ filter: none !important; \}/);
-    assert.match(content, /GRID_CANVAS\} \{ filter: \$\{CHARCOAL_INVERT\} !important; \}/);
-    assert.match(content, /CHARCOAL_INVERT = "invert\(0\.882\) hue-rotate\(180deg\)"/);
+    assert.match(content, /GRID_CANVAS\} \{ filter: \$\{SHEETS_CANVAS_FILTER\} !important; \}/);
+    assert.match(content, /GRID_CANVAS\} \{ filter: \$\{SHEETS_CANVAS_DYNAMIC\} !important; \}/);
+    assert.match(content, /SHEETS_CANVAS_DYNAMIC = "invert\(0\.902\) hue-rotate\(180deg\)"/);
   });
 });
 
@@ -72,29 +78,40 @@ describe("contrast fixes (browser)", () => {
   });
 
   it("inverts the Sheets grid canvas in Dynamic mode and not in Filter mode", { skip }, () => {
-    assert.equal(r.sheets.dynamicCanvasFilter, "invert(0.882) hue-rotate(180deg)");
-    assert.equal(r.sheets.filterCanvasFilter, "none");
+    assert.equal(r.sheets.dynamicCanvasFilter, "invert(0.902) hue-rotate(180deg)");
+    assert.equal(r.sheets.filterCanvasFilter, "invert(0.098)");
   });
 
-  it("uses the #1e1e1e charcoal base in Dynamic mode", { skip }, () => {
-    assert.equal(r.charcoal.dynamic.bodyBg, "rgb(30, 30, 30)");
-    assert.deepEqual(r.charcoal.dynamic.renderedBody, [30, 30, 30]);
-    // Pale red alert becomes a deep muted red, not near-black.
+  it("uses the #181a1b charcoal base in Dynamic mode", { skip }, () => {
+    assert.equal(r.charcoal.dynamic.bodyBg, "rgb(24, 26, 27)");
+    assert.deepEqual(r.charcoal.dynamic.renderedBody, [24, 26, 27]);
+    // Pale red alert stays a deep, saturated red (saturation cap 0.45).
     const m = r.charcoal.dynamic.alertBg.match(/\d+/g).map(Number);
-    assert.ok(m[0] >= 45 && m[0] <= 60 && m[1] >= 22 && m[1] <= 36 && m[1] === m[2], r.charcoal.dynamic.alertBg);
+    assert.ok(m[0] > m[1] + 15 && m[1] === m[2] && m[0] < 70, r.charcoal.dynamic.alertBg);
   });
 
-  it("raises Filter mode's black floor to #1e1e1e and keeps fixed elements fixed", { skip }, () => {
-    assert.match(r.sheets.filterHtmlFilter, /url\("#night-wrider-charcoal-f"\)/);
-    assert.deepEqual(r.charcoal.filter.renderedBody, [30, 30, 30]);
+  it("keeps Filter mode CSS-only on <html> with no injected SVG, and fixed elements stay fixed", { skip }, () => {
+    assert.equal(r.sheets.filterHtmlFilter, "invert(1) hue-rotate(180deg)");
+    assert.doesNotMatch(r.sheets.filterHtmlFilter, /url\(/);
+    assert.equal(r.charcoal.filter.svgCount, 0);
+    assert.equal(r.charcoal.dynamic.svgCount, 0);
     assert.equal(r.charcoal.filter.fixedTopAfterScroll, 0);
-    assert.equal(r.charcoal.filter.offSvgPresent, false);
+    assert.equal(r.charcoal.dynamic.fixedTopAfterScroll, 0);
     assert.deepEqual(r.charcoal.filter.offBody, [255, 255, 255]);
   });
 
-  it("renders white Sheets cells as #1e1e1e in both engines", { skip }, () => {
-    assert.deepEqual(r.charcoal.sheetsDynamic.whiteCell, [30, 30, 30]);
-    assert.deepEqual(r.charcoal.sheetsFilter.whiteCell, [30, 30, 30]);
+  it("renders crisp charcoal Sheets cells in both engines", { skip }, () => {
+    for (const k of ["sheetsDynamic", "sheetsFilter"]) {
+      const c = r.charcoal[k];
+      for (const ch of c.whiteCell) assert.ok(ch >= 20 && ch <= 30, k + " white " + c.whiteCell);
+      for (const ch of c.blackText) assert.ok(ch >= 225, k + " black " + c.blackText);
+      const [br, bg, bb] = c.blueLink;
+      assert.ok(bb > br + 80 && bb > bg + 40, k + " blue " + c.blueLink);
+      // Gridlines stay distinguishable from the cell background.
+      assert.ok(c.gridline[0] - c.whiteCell[0] >= 15, k + " gridline " + c.gridline);
+      assert.equal(c.svgCount, 0);
+      assert.doesNotMatch(c.htmlFilter, /url\(/);
+    }
   });
 
   it("restores outlines and backgrounds when turned off", { skip }, () => {
