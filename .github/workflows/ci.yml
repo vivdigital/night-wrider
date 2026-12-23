@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -45,3 +50,33 @@ jobs:
         with:
           name: night-wrider
           path: night-wrider.zip
+
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tag matches manifest version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          manifest_version="$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')"
+          if [ "$tag_version" != "$manifest_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json version $manifest_version"
+            exit 1
+          fi
+          echo "Tag $GITHUB_REF_NAME matches manifest.json version $manifest_version"
+      - uses: actions/download-artifact@v4
+        with:
+          name: night-wrider
+          path: dist
+      - name: Verify downloaded zip
+        run: |
+          test -f dist/night-wrider.zip
+          python3 -c 'import json, zipfile; print("zip manifest version", json.loads(zipfile.ZipFile("dist/night-wrider.zip").read("manifest.json"))["version"])'
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/night-wrider.zip --generate-notes --verify-tag
