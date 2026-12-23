@@ -39,7 +39,7 @@
       "run_at": "document_start"
     }
   ],
-  "description": "Dark mode for any website, with per-site settings, brightness/contrast/sepia/grayscale sliders, schedule, and two engines (Dynamic and Filter).",
+  "description": "Smart dark mode for any website with per-site engines, built-in presets, sliders, schedules, and anti-flash reload.",
   "host_permissions": [
     "<all_urls>"
   ],
