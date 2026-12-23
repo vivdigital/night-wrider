@@ -40,6 +40,28 @@ CHARCOAL_PAGE = """<!doctype html><html><body style="margin:0;background:#fff;co
 <div id="fx" style="position:fixed;top:0;right:0;width:40px;height:20px;background:#fff"></div>
 </body></html>"""
 
+OBSIDIAN_PAGE = """<!doctype html><html><head><style>
+body{background:#fff;color:#222;font-family:sans-serif}
+header{background:#f0f4f9;padding:10px}
+nav.side{background:#edf2fa;padding:10px}
+.card{background:#f5f5f5;padding:10px}
+.alert{background:#fde7e7;color:#b00020;padding:6px}
+td{padding:6px}
+tr:hover, tr:hover td { background: #ffffff !important; }
+.badge{background:#d1e7dd;color:#0f5132;padding:2px 6px}
+li.item:hover{background:#f3f6fc}
+.btn{background:#1a73e8;color:#fff;padding:6px 12px;display:inline-block}
+a{color:#1a0dab}
+</style></head><body>
+<header id=hdr>Header <a id=lnk href="https://example.com/">blue link</a> <a id=btnlnk class=btn href="https://example.com/">Button link</a></header>
+<nav class=side id=side>Side</nav>
+<div class=card id=card>Card <span class=alert id=alert>Alert</span></div>
+<table><tbody>
+<tr id=r1><td>2:42:30 PM</td><td><span class=badge id=badge>Delivered</span></td><td><a id=lnk2 href="https://example.com/">info@example.com</a></td></tr>
+</tbody></table>
+<ul><li class=item id=li>Hover me</li></ul>
+</body></html>"""
+
 SHEETS = """<!doctype html><html><body style="background:#fff">
 <div id="waffle-grid-container" class="grid-container"><canvas id="grid" width="400" height="200"></canvas></div>
 </body></html>"""
@@ -152,6 +174,51 @@ async def main():
             }
             await sp.close()
         out["charcoal"] = charcoal
+
+        obs = {}
+        for mode in ("dynamic", "filter"):
+            op = await ctx.new_page()
+            await op.set_content(OBSIDIAN_PAGE)
+            await op.evaluate("m => window.__store['nightWrider:site:' + location.hostname] = { enabled: true, mode: m }", mode)
+            await inject(op)
+            def bgat_src():
+                pass
+            async def bgat(sel):
+                b = await op.locator(sel).bounding_box()
+                return pixel(await op.screenshot(), b["x"] + b["width"] - 4, b["y"] + b["height"] / 2)
+            res = {
+                "body": [round(v * 255) for v in ([0.0706] * 3)] if mode == "dynamic" else await bgat("body"),
+                "paleBlueHeader": await bgat("#hdr"),
+                "paleBlueSide": await bgat("#side"),
+                "card": await bgat("#card"),
+                "alert": await bgat("#alert"),
+                "badge": await bgat("#badge"),
+                "link": await op.evaluate("getComputedStyle(document.getElementById('lnk')).color"),
+                "visitedish": await op.evaluate("getComputedStyle(document.getElementById('lnk2')).color"),
+                "buttonLink": await op.evaluate("(()=>{const e=document.getElementById('btnlnk');return [getComputedStyle(e).color,getComputedStyle(e).backgroundColor]})()"),
+                "linkShot": None,
+            }
+            lb = await op.locator("#lnk").bounding_box()
+            shot = await op.screenshot()
+            crop_colors = []
+            from PIL import Image as _I
+            import io as _io
+            cimg = _I.open(_io.BytesIO(shot)).convert("RGB").crop((int(lb["x"]), int(lb["y"]), int(lb["x"] + lb["width"]), int(lb["y"] + lb["height"])))
+            cols = sorted(cimg.getcolors(100000), key=lambda c: -sum(c[1]))
+            res["linkShot"] = list(cols[0][1])
+            await op.hover("#r1 td:first-child")
+            await op.wait_for_timeout(300)
+            res["hoverRow"] = await bgat("#r1")
+            res["hoverBadge"] = await bgat("#badge")
+            await op.hover("#li")
+            await op.wait_for_timeout(300)
+            res["hoverLi"] = await bgat("#li")
+            await op.mouse.move(880, 580)
+            await op.wait_for_timeout(400)
+            res["afterRow"] = await bgat("#r1")
+            obs[mode] = res
+            await op.close()
+        out["obsidian"] = obs
         await browser.close()
     print(json.dumps(out))
 

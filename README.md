@@ -1,4 +1,4 @@
-# Night Wrider — dark mode for every site (v2.4.4)
+# Night Wrider — dark mode for every site (v2.4.5)
 
 ## Update
 
@@ -22,6 +22,12 @@ icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
 `npm test`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## What's new in v2.4.5
+
+- New neutral Obsidian theme (canvas `#121212`) with no blue cast: pale blue app chrome is neutralised to graphite.
+- Hyperlinks are bright white.
+- Fixed table/list rows flashing white on hover.
 
 ## What's new in v2.4.4
 

@@ -7,6 +7,20 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.5] - 2026-12-23
+
+### Fixed
+
+- Hovering a table or list row could flash the row white with unreadable light text (seen on SMTP2GO). Dynamic mode only saw resting styles, so light `:hover` backgrounds from stylesheets were never darkened. Dynamic mode now rewrites readable `:hover` rules that paint a light background to graphite `#242424`, keeps hovered table rows on `#242424`, and checks the hovered element chain on `mouseover` so cross-origin stylesheets can't flash a white row either. Only the row and its direct cells are touched, so badges inside cells keep their colours.
+
+### Changed
+
+- New neutral Obsidian theme matching Grok `ot: canvas `#121212`, elevated surfaces about `#1f1f1f`–`#282828`, hairlines `#2e2e30`, text `#f5f5f5`, scrollbar track `#181819` and thumb `#3e3e40`. This replaces the `#181a1b` base.
+- Dynamic mode neutralises pale blue/blue-grey UI chrome (such as Google's `#f0f4f9`, `#edf2fa` and `#e8f0fe`) to neutral graphite, removing the blue/black mix. Pale red alerts, yellow warnings and coloured badges keep their hue. White lands on `#121212`, and slightly darker light greys step up to elevated graphite so cards and toolbars separate from the canvas.
+- Filter mode repaints pale blue chrome neutral light grey before inversion, so it comes out neutral graphite instead of dark navy. The page-wide filter stays plain CSS, so the Google Sheets menu bar and toolbar stay intact.
+- Hyperlinks are bright white `#ffffff` instead of lightened blue or lavender, in both modes. Underlines are left to the site, and button-like links keep their coloured fills.
+- Google Sheets grid: white cells render as about rgb(22, 22, 22), neutral, with black cell text about rgb(233).
+
 ## [2.4.4] - 2026-12-23
 
 ### Fixed
