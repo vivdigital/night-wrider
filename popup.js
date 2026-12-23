@@ -1,8 +1,9 @@
-// Night Wrider popup v2 — slider saves are debounced so dragging a slider
+// Night Wrider popup v2.4.1 — slider saves are debounced so dragging a slider
 // doesn't hammer storage (and the page) on every tick.
 const $ = id => document.getElementById(id);
-let state, hostname = "", settings;
+let state, hostname = "", settings, tabId = null;
 let saveTimer = null;
+let runtimeState = null;
 
 const SITE_NOTES = [
   [/youtube\.com$/, "YouTube has its own dark mode (profile menu → Appearance), so Night Wrider starts off here."],
@@ -15,11 +16,23 @@ const SITE_NOTES = [
 async function init() {
   state = await nrLoad();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  tabId = tab && tab.id != null ? tab.id : null;
   try { hostname = new URL(tab.url).hostname; } catch { hostname = ""; }
   settings = nrSettingsFor(state, hostname || "example.com");
+  await refreshRuntime();
   refreshUI();
   bind();
   bindTabs();
+}
+
+async function refreshRuntime() {
+  runtimeState = null;
+  if (tabId == null) return;
+  try {
+    runtimeState = await chrome.tabs.sendMessage(tabId, { type: "nw-get-state" });
+  } catch {
+    runtimeState = null;
+  }
 }
 
 function refreshUI() {
@@ -35,6 +48,9 @@ function refreshUI() {
   const note = SITE_NOTES.find(([re]) => re.test(hostname));
   $("site-note").hidden = !note;
   if (note) $("site-note").textContent = note[1];
+  const status = nrPopupStatus(state, hostname, runtimeState);
+  $("site-status").textContent = status.label;
+  $("site-status").classList.toggle("on", !!status.active);
   renderControls();
   renderSiteList();
 }
@@ -73,7 +89,7 @@ function renderSiteList() {
     name.onclick = async () => {
       state.sites[host] = { ...nrSettingsFor(state, host), enabled: !state.sites[host].enabled };
       if (host === hostname) { settings = { ...state.sites[host] }; refreshUI(); }
-      await nrSave(state).catch(() => showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?)."));
+      await nrSaveSite(host, state.sites[host]).catch(() => showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?)."));
       renderSiteList();
     };
     const remove = document.createElement("button");
@@ -81,7 +97,7 @@ function renderSiteList() {
     remove.onclick = async () => {
       delete state.sites[host];
       if (host === hostname) { settings = nrSettingsFor(state, hostname); refreshUI(); }
-      await nrSave(state);
+      await nrRemoveSite(host);
       renderSiteList();
     };
     li.append(dot, name, remove);
@@ -92,10 +108,14 @@ function renderSiteList() {
 function saveSite(immediate) {
   if (!hostname) return;
   state.sites[hostname] = { ...settings };
-  const doSave = () => nrSave(state)
-    .then(renderSiteList)
+  const snapshot = { ...settings };
+  const doSave = () => nrSaveSite(hostname, snapshot)
+    .then(async () => {
+      await refreshRuntime();
+      refreshUI();
+    })
     .catch(() => showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?)."));
-  if (immediate) { clearTimeout(saveTimer); doSave(); return; }
+  if (immediate) { clearTimeout(saveTimer); saveTimer = null; doSave(); return; }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(doSave, 300);
 }
@@ -115,24 +135,38 @@ function bind() {
   $("reset-site").onclick = async () => {
     delete state.sites[hostname];
     settings = nrSettingsFor(state, hostname);
-    await nrSave(state);
+    await nrRemoveSite(hostname);
     $("site-enabled").checked = !!settings.enabled;
     $("custom-css").value = settings.customCss || "";
-    renderControls(); renderSiteList();
+    await refreshRuntime();
+    refreshUI();
   };
   $("apply-all").onclick = async () => {
     state.defaults = { ...settings, enabled: true, customCss: "" };
-    await nrSave(state);
+    await nrPatchMeta({ defaults: state.defaults });
   };
-  $("global-enabled").onchange = async e => { state.globalEnabled = e.target.checked; renderControls(); await nrSave(state); };
-  $("auto-skip").onchange = async e => { state.autoSkipDark = e.target.checked; await nrSave(state); };
+  $("global-enabled").onchange = async e => {
+    state.globalEnabled = e.target.checked;
+    renderControls();
+    await nrPatchMeta({ globalEnabled: state.globalEnabled });
+    await refreshRuntime();
+    refreshUI();
+  };
+  $("auto-skip").onchange = async e => {
+    state.autoSkipDark = e.target.checked;
+    await nrPatchMeta({ autoSkipDark: state.autoSkipDark });
+    await refreshRuntime();
+    refreshUI();
+  };
   const saveSchedule = async () => {
     state.schedule = {
       enabled: $("schedule-enabled").checked,
       start: $("schedule-start").value || "19:00",
       end: $("schedule-end").value || "07:00"
     };
-    await nrSave(state);
+    await nrPatchMeta({ schedule: state.schedule });
+    await refreshRuntime();
+    refreshUI();
   };
   $("schedule-enabled").onchange = saveSchedule;
   $("schedule-start").onchange = saveSchedule;
@@ -156,12 +190,20 @@ function bind() {
       const clean = normalizeImported(parsed);
       if (!clean) { showNote("That file doesn't look like Night Wrider settings."); return; }
       state = clean;
-      await nrSave(state);
+      await nrReplaceAll(state);
       settings = nrSettingsFor(state, hostname || "example.com");
+      await refreshRuntime();
       refreshUI();
       showNote("Settings imported.");
     } catch { showNote("Couldn't import that file — it isn't valid settings JSON."); }
   };
+
+  window.addEventListener("pagehide", () => {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (hostname) nrSaveSite(hostname, { ...settings }).catch(() => {});
+  });
 }
 
 // Validate an imported settings file instead of trusting its shape:

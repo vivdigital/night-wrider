@@ -3,7 +3,7 @@ importScripts("shared.js");
 
 chrome.runtime.onInstalled.addListener(async () => {
   const stored = await chrome.storage.sync.get(NR_META_KEY);
-  if (!stored[NR_META_KEY]) await nrSave({ ...NR_DEFAULTS });
+  if (!stored[NR_META_KEY]) await nrPatchMeta(nrMetaPayload(NR_DEFAULTS));
 });
 
 async function activeHostname() {
@@ -15,16 +15,14 @@ async function activeHostname() {
 chrome.commands.onCommand.addListener(async (command) => {
   const state = await nrLoad();
   if (command === "toggle-global") {
-    state.globalEnabled = !state.globalEnabled;
-    await nrSave(state);
+    await nrPatchMeta({ globalEnabled: !state.globalEnabled });
     return;
   }
   if (command !== "toggle-site") return;
   const found = await activeHostname();
   if (!found || !found.hostname) return;
   const current = nrSettingsFor(state, found.hostname);
-  state.sites[found.hostname] = { ...current, enabled: !current.enabled };
-  await nrSave(state);
+  await nrSaveSite(found.hostname, { ...current, enabled: !current.enabled });
 });
 
 // Badge shows ON when the current tab's site is themed. The content
