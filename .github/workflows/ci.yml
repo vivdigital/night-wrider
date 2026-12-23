@@ -31,11 +31,11 @@ jobs:
           NW_REQUIRE_BROWSER: "1"
         run: |
           npm test 2>&1 | tee test-output.txt
-          if grep -Eq '^ℹ skipped [1-9]' test-output.txt; then
+          if grep -Eq '^(ℹ|#) skipped [1-9]' test-output.txt; then
             echo "::error::Some tests were skipped; browser contrast tests must run in CI"
             exit 1
           fi
-          grep -E '^ℹ (tests|pass|fail|skipped)' test-output.txt
+          grep -E '^(ℹ|#) (tests|pass|fail|skipped) ' test-output.txt
       - name: Validate manifest and icons
         run: python3 tools/validate_extension.py
       - name: Build zip
