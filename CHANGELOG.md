@@ -7,6 +7,16 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.3] - 2026-12-23
+
+### Changed
+
+- The default dark base is now soft charcoal `#1e1e1e` instead of near-black (`#0f0f0f`–`#121212`), which Fred found too strong on Google Sheets and Drive.
+- Dynamic mode: the page and body background, the early anti-flash background, and the fallback surface are `#1e1e1e`. White backgrounds darken to `#1e1e1e` and light grey surfaces to about `#202020`. Tinted light backgrounds keep a muted tint and are lifted slightly, so pale red alerts become a deep muted red (about `#351d1d`) instead of near-black. Light borders and `<hr>` use `#3e3e42`, and scrollbars use a `#252526` track with a `#4a4a4a` thumb.
+- Dynamic mode: dark buttons still get their subtle light outline on the lighter charcoal base (the blend threshold was raised to match).
+- Filter mode: the page is still inverted on `<html>`, then an injected SVG filter raises the black floor to `#1e1e1e` (per-channel lighten). Light text and photo highlights are unchanged, and only near-black pixels in photos are lifted to charcoal. `position: fixed` headers keep working, and the SVG filter is removed when theming is turned off.
+- Google Sheets: white grid cells render as `#1e1e1e` in both modes. In Dynamic mode the grid canvas uses `invert(0.882) hue-rotate(180deg)`.
+
 ## [2.4.2] - 2026-12-23
 
 ### Fixed

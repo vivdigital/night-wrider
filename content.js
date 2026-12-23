@@ -1,4 +1,4 @@
-// Night Wrider content script v2.4.2 — performance-first.
+// Night Wrider content script v2.4.3 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -54,7 +54,10 @@
       : `hsl(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%)`;
   function darkenBg(c) {
     const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
-    return hslCss(h, Math.min(s, 0.45), 0.06 + (1 - l) * 0.14, c.a);
+    // White lands on the #1e1e1e charcoal base (L 0.118); tinted light
+    // backgrounds (pale alerts) are lifted a little by their saturation so
+    // they read as deep muted colours instead of near-black.
+    return hslCss(h, Math.min(s, 0.30), 0.1176 + (1 - l) * 0.14 + Math.min(s, 1) * 0.04, c.a);
   }
   function lightenText(c) {
     const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
@@ -69,13 +72,45 @@
   // existing behaviour.
   const IS_SHEETS = /(^|\.)docs\.google\.com$/.test(HOST) && location.pathname.startsWith("/spreadsheets");
   const GRID_CANVAS = ".grid-container canvas, #waffle-grid-container canvas";
+  // invert(0.882) maps white to #1e1e1e (1 - 0.882 = 0.118 = 30/255).
+  const CHARCOAL_INVERT = "invert(0.882) hue-rotate(180deg)";
+  const CHARCOAL_ID = "night-wrider-charcoal";
+
+  // Filter mode inverts the whole page on <html>. An SVG filter referenced
+  // after the inversion raises the black floor to #1e1e1e. It stays on
+  // <html> because a filter on <body> would break position:fixed.
+  function ensureCharcoalFilter() {
+    if (document.getElementById(CHARCOAL_ID)) return;
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.id = CHARCOAL_ID;
+    svg.setAttribute("aria-hidden", "true");
+    svg.style.cssText = "position:absolute!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important";
+    const filter = document.createElementNS(NS, "filter");
+    filter.id = CHARCOAL_ID + "-f";
+    filter.setAttribute("color-interpolation-filters", "sRGB");
+    const flood = document.createElementNS(NS, "feFlood");
+    flood.setAttribute("flood-color", "#1e1e1e");
+    flood.setAttribute("result", "nw-base");
+    const blend = document.createElementNS(NS, "feBlend");
+    blend.setAttribute("in", "SourceGraphic");
+    blend.setAttribute("in2", "nw-base");
+    blend.setAttribute("mode", "lighten");
+    filter.append(flood, blend);
+    svg.appendChild(filter);
+    document.documentElement.appendChild(svg);
+  }
+  function removeCharcoalFilter() {
+    const svg = document.getElementById(CHARCOAL_ID);
+    if (svg) svg.remove();
+  }
 
   function effectiveBg(el) {
     for (let n = el; n && n.nodeType === 1; n = n.parentElement || (n.getRootNode() && n.getRootNode().host)) {
       const c = parseRGB(getComputedStyle(n).backgroundColor);
       if (c && c.a > 0.5) return c;
     }
-    return { r: 18, g: 18, b: 18, a: 1 };
+    return { r: 30, g: 30, b: 30, a: 1 }; // #1e1e1e base
   }
   function isButtonLike(el) {
     const tag = el.tagName;
@@ -94,9 +129,9 @@
     const adj = nrSliderFilterValue(s);
     const filterRule = adj ? `filter: ${adj} !important;` : "";
     return `
-      html { background: #121212 !important; color-scheme: dark !important;
+      html { background: #1e1e1e !important; color-scheme: dark !important;
              ${filterRule} }
-      body { background-color: #121212 !important; color: #e0e0e0 !important; }
+      body { background-color: #1e1e1e !important; color: #e0e0e0 !important; }
       /* Links are not blanket-recoloured: the scanner lightens dark link
          text while keeping its hue, so neutral nav links (black text)
          stay neutral instead of turning link-blue. */
@@ -104,16 +139,20 @@
       input::placeholder, textarea::placeholder { color: #8a8a8a !important; }
       ::selection { background: #3c5a99 !important; color: #fff !important; }
       ::-webkit-scrollbar { width: 12px; height: 12px; }
-      ::-webkit-scrollbar-thumb { background: #444 !important; border-radius: 6px; }
-      ::-webkit-scrollbar-track { background: #1a1a1a !important; }
-      hr { border-color: #3a3a3a !important; }${IS_SHEETS ? `
-      ${GRID_CANVAS} { filter: invert(1) hue-rotate(180deg) !important; }` : ""}`;
+      ::-webkit-scrollbar-thumb { background: #4a4a4a !important; border-radius: 6px; }
+      ::-webkit-scrollbar-track { background: #252526 !important; }
+      hr { border-color: #3e3e42 !important; }${IS_SHEETS ? `
+      ${GRID_CANVAS} { filter: ${CHARCOAL_INVERT} !important; }` : ""}`;
   }
   function filterSheet(s) {
     const adj = nrSliderFilterValue(s);
-    const inv = `invert(1) hue-rotate(180deg)${adj ? " " + adj : ""}`;
+    // Full inversion turns white into pure black. The charcoal SVG filter
+    // then lightens every channel to at least #1e1e1e (per-channel
+    // "lighten"), so white pages become charcoal while light text and
+    // photo highlights are untouched.
+    const inv = `invert(1) hue-rotate(180deg) url("#${CHARCOAL_ID}-f")${adj ? " " + adj : ""}`;
     return `
-      html { filter: ${inv} !important; background: #111 !important; color-scheme: dark !important; }
+      html { filter: ${inv} !important; background: #1e1e1e !important; color-scheme: dark !important; }
       /* iframes are NOT re-inverted: embedded light content should darken
          with the page, and subframes skip theming in Filter mode so
          nothing double-inverts. Photos/video are re-inverted to normal. */
@@ -194,7 +233,7 @@
     const bc = parseRGB(cs.borderTopColor);
     if (bc && bc.a > 0.05) {
       const { s, l } = rgbToHsl(bc.r, bc.g, bc.b);
-      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#3a3a3a"); touched = true; }
+      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#3e3e42"); touched = true; }
     }
     if (el.namespaceURI === "http://www.w3.org/2000/svg") {
       for (const prop of ["fill", "stroke"]) {
@@ -213,6 +252,11 @@
     if (el.shadowRoot) enqueue(el.shadowRoot.querySelectorAll("*"));
   }
 
+  // Luminance gap below which a dark fill/border is treated as blending
+  // into the surface behind. Black on the #1e1e1e base differs by ~0.118
+  // yet is only ~1.2:1 contrast, so the old 0.1 cut-off is raised.
+  const BTN_BLEND = 0.16;
+
   // Dark buttons (black CTAs) on a dark card lose their shape: their
   // border is usually the same dark colour as the fill. Give them a
   // subtle light outline when neither fill nor border separates them
@@ -228,12 +272,12 @@
     // Contrast ratios exaggerate tiny differences between near-black
     // colours (black on #121212 is ~1.1:1 yet invisible), so compare
     // luminance directly for the fill-vs-surface check.
-    if (Math.abs(luminance(bg) - luminance(behind)) >= 0.1) return false;
+    if (Math.abs(luminance(bg) - luminance(behind)) >= BTN_BLEND) return false;
     const bw = parseFloat(cs.borderTopWidth) || 0;
     const bc = parseRGB(cs.borderTopColor);
     if (bw >= 1 && cs.borderTopStyle !== "none" && bc && bc.a > 0.3 &&
-        (Math.abs(luminance(bc) - luminance(behind)) >= 0.1 ||
-         Math.abs(luminance(bc) - luminance(bg)) >= 0.1)) return false;
+        (Math.abs(luminance(bc) - luminance(behind)) >= BTN_BLEND ||
+         Math.abs(luminance(bc) - luminance(bg)) >= BTN_BLEND)) return false;
     if (cs.outlineStyle !== "none" && (parseFloat(cs.outlineWidth) || 0) > 0) return false;
     setProp(el, "outline", "1px solid rgba(255, 255, 255, 0.55)");
     setProp(el, "outline-offset", "-1px");
@@ -355,6 +399,7 @@
       if (el) el.remove();
     }
     document.querySelectorAll(".nw-photo-bg").forEach(el => el.classList.remove("nw-photo-bg"));
+    removeCharcoalFilter();
     clearDynamic();
     currentKey = null;
   }
@@ -406,7 +451,7 @@
     if (document.getElementById(STYLE_ID)) return;
     const pre = document.createElement("style");
     pre.id = STYLE_ID;
-    pre.textContent = "html{background:#121212!important;color-scheme:dark!important}";
+    pre.textContent = "html{background:#1e1e1e!important;color-scheme:dark!important}";
     (document.head || document.documentElement).appendChild(pre);
     currentKey = "pre";
   }
@@ -447,6 +492,7 @@
     currentKey = key;
     writeFlashFlag(isActive);
     if (!active) return;
+    if (s.mode === "filter") ensureCharcoalFilter();
 
     const style = document.createElement("style");
     style.id = STYLE_ID;
