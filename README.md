@@ -1,4 +1,4 @@
-# Night Wrider — dark mode for every site (v2.4.2)
+# Night Wrider — dark mode for every site (v2.4.3)
 
 ## Update
 
@@ -22,6 +22,12 @@ icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
 `npm test`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## What's new in v2.4.3
+
+- The default dark base is now soft charcoal `#1e1e1e` instead of near-black, in both Dynamic and Filter mode.
+- Google Sheets cells and Google Drive pages use the same charcoal background.
+- Pale alert banners become a deep muted red instead of near-black, and dark buttons keep their subtle outline.
 
 ## What's new in v2.4.2
 
