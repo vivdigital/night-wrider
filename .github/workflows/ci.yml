@@ -20,12 +20,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install icon tooling
-        run: pip install Pillow
+      - name: Install icon tooling and browser test deps
+        run: pip install Pillow playwright
+      - name: Install Chromium for browser contrast tests
+        run: python3 -m playwright install --with-deps chromium
       - name: Confirm icon generator still runs
         run: python3 tools/make_icons.py && git checkout -- icons
-      - name: Unit tests
-        run: npm test
+      - name: Unit and browser contrast tests
+        env:
+          NW_REQUIRE_BROWSER: "1"
+        run: |
+          npm test 2>&1 | tee test-output.txt
+          if grep -Eq '^(ℹ|#) skipped [1-9]' test-output.txt; then
+            echo "::error::Some tests were skipped; browser contrast tests must run in CI"
+            exit 1
+          fi
+          grep -E '^(ℹ|#) (tests|pass|fail|skipped) ' test-output.txt
       - name: Validate manifest and icons
         run: python3 tools/validate_extension.py
       - name: Build zip
