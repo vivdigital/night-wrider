@@ -1,4 +1,4 @@
-// Night Wrider content script v2.4.1 — performance-first.
+// Night Wrider content script v2.4.2 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -62,6 +62,33 @@
   }
   const luminance = c => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
 
+  // Google Sheets paints its cell grid on <canvas>. Filter mode re-inverts
+  // every canvas (so photos drawn on canvas stay normal), which left the
+  // grid white; Dynamic mode never touches canvas at all. Scope the grid
+  // rules to Sheets so other canvas apps (Docs, games, charts) keep the
+  // existing behaviour.
+  const IS_SHEETS = /(^|\.)docs\.google\.com$/.test(HOST) && location.pathname.startsWith("/spreadsheets");
+  const GRID_CANVAS = ".grid-container canvas, #waffle-grid-container canvas";
+
+  function effectiveBg(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement || (n.getRootNode() && n.getRootNode().host)) {
+      const c = parseRGB(getComputedStyle(n).backgroundColor);
+      if (c && c.a > 0.5) return c;
+    }
+    return { r: 18, g: 18, b: 18, a: 1 };
+  }
+  function isButtonLike(el) {
+    const tag = el.tagName;
+    if (tag === "BUTTON") return true;
+    if (tag === "INPUT") return /^(submit|button|reset)$/i.test(el.type || "");
+    if (el.getAttribute("role") === "button") return true;
+    if (tag === "A") {
+      const d = getComputedStyle(el).display;
+      return d === "inline-block" || d === "block" || d === "flex" || d === "inline-flex";
+    }
+    return false;
+  }
+
   // ---------- sheets ----------
   function baseSheet(s) {
     const adj = nrSliderFilterValue(s);
@@ -70,14 +97,17 @@
       html { background: #121212 !important; color-scheme: dark !important;
              ${filterRule} }
       body { background-color: #121212 !important; color: #e0e0e0 !important; }
-      a { color: #8ab4f8 !important; } a:visited { color: #c58af9 !important; }
+      /* Links are not blanket-recoloured: the scanner lightens dark link
+         text while keeping its hue, so neutral nav links (black text)
+         stay neutral instead of turning link-blue. */
       input, textarea, select, button { color-scheme: dark !important; }
       input::placeholder, textarea::placeholder { color: #8a8a8a !important; }
       ::selection { background: #3c5a99 !important; color: #fff !important; }
       ::-webkit-scrollbar { width: 12px; height: 12px; }
       ::-webkit-scrollbar-thumb { background: #444 !important; border-radius: 6px; }
       ::-webkit-scrollbar-track { background: #1a1a1a !important; }
-      hr { border-color: #3a3a3a !important; }`;
+      hr { border-color: #3a3a3a !important; }${IS_SHEETS ? `
+      ${GRID_CANVAS} { filter: invert(1) hue-rotate(180deg) !important; }` : ""}`;
   }
   function filterSheet(s) {
     const adj = nrSliderFilterValue(s);
@@ -87,7 +117,10 @@
       /* iframes are NOT re-inverted: embedded light content should darken
          with the page, and subframes skip theming in Filter mode so
          nothing double-inverts. Photos/video are re-inverted to normal. */
-      img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }
+      img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }${IS_SHEETS ? `
+      /* Sheets grid: cancel the canvas re-inversion so the page
+         inversion darkens the cells too. */
+      ${GRID_CANVAS} { filter: none !important; }` : ""}
       .nw-photo-bg { filter: invert(1) hue-rotate(180deg) !important; }
       .nw-photo-bg img, .nw-photo-bg video { filter: none !important; }`;
   }
@@ -106,6 +139,10 @@
   // nodes (Gmail churn) can still be garbage-collected.
   const originals = new WeakMap();
   let fixedRefs = [];
+  // Last style attribute WE wrote on each element, so the attribute
+  // observer can ignore our own writes (see startObserver).
+  const ownStyles = new WeakMap();
+  const counted = new WeakSet();
 
   function scheduleIdle(fn) {
     (window.requestIdleCallback || (cb => requestAnimationFrame(() => cb())))(fn, { timeout: 200 });
@@ -118,6 +155,7 @@
       o[prop] = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
     }
     el.style.setProperty(prop, value, "important");
+    ownStyles.set(el, el.getAttribute("style"));
   }
 
   function fixElement(el) {
@@ -126,6 +164,9 @@
     if (fixedCount >= MAX_FIX) return;
     const cs = getComputedStyle(el);
     let touched = false;
+    // The site may have rewritten its style attribute since our last
+    // visit; our recorded write is stale if so.
+    if (ownStyles.has(el) && ownStyles.get(el) !== el.getAttribute("style")) ownStyles.delete(el);
     const bg = parseRGB(cs.backgroundColor);
     if (bg && bg.a > 0.05) {
       const { s, l } = rgbToHsl(bg.r, bg.g, bg.b);
@@ -148,10 +189,6 @@
         // Lighten dark text, saturated included (dark blue links, red
         // errors) — hue is preserved, saturation capped in lightenText.
         setProp(el, "color", lightenText(fg)); touched = true;
-      } else if (el.tagName === "A" && l > 0.65) {
-        // White-text button-links: pin their real color so the base
-        // sheet's link blue doesn't land on a colored button.
-        setProp(el, "color", cs.color); touched = true;
       }
     }
     const bc = parseRGB(cs.borderTopColor);
@@ -168,8 +205,39 @@
         }
       }
     }
-    if (touched) { el.setAttribute(ATTR, "1"); fixedRefs.push(new WeakRef(el)); fixedCount++; }
+    if (fixButtonOutline(el, cs)) touched = true;
+    if (touched) {
+      if (!el.hasAttribute(ATTR)) { el.setAttribute(ATTR, "1"); fixedRefs.push(new WeakRef(el)); }
+      if (!counted.has(el)) { counted.add(el); fixedCount++; }
+    }
     if (el.shadowRoot) enqueue(el.shadowRoot.querySelectorAll("*"));
+  }
+
+  // Dark buttons (black CTAs) on a dark card lose their shape: their
+  // border is usually the same dark colour as the fill. Give them a
+  // subtle light outline when neither fill nor border separates them
+  // from the surface behind. Outline never changes layout.
+  function fixButtonOutline(el, cs) {
+    if (!isButtonLike(el)) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 24 || r.height < 16) return false;
+    const bg = parseRGB(cs.backgroundColor);
+    if (!bg || bg.a < 0.5) return false;
+    if (luminance(bg) > 0.12) return false;
+    const behind = effectiveBg(el.parentElement || el);
+    // Contrast ratios exaggerate tiny differences between near-black
+    // colours (black on #121212 is ~1.1:1 yet invisible), so compare
+    // luminance directly for the fill-vs-surface check.
+    if (Math.abs(luminance(bg) - luminance(behind)) >= 0.1) return false;
+    const bw = parseFloat(cs.borderTopWidth) || 0;
+    const bc = parseRGB(cs.borderTopColor);
+    if (bw >= 1 && cs.borderTopStyle !== "none" && bc && bc.a > 0.3 &&
+        (Math.abs(luminance(bc) - luminance(behind)) >= 0.1 ||
+         Math.abs(luminance(bc) - luminance(bg)) >= 0.1)) return false;
+    if (cs.outlineStyle !== "none" && (parseFloat(cs.outlineWidth) || 0) > 0) return false;
+    setProp(el, "outline", "1px solid rgba(255, 255, 255, 0.55)");
+    setProp(el, "outline-offset", "-1px");
+    return true;
   }
 
   function enqueue(nodes) {
@@ -195,18 +263,42 @@
     if (observer) return;
     observer = new MutationObserver(mutations => {
       const fresh = [];
+      const restyle = new Set();
       for (const m of mutations) {
+        if (m.type === "attributes") {
+          const t = m.target;
+          if (m.attributeName === "style" && ownStyles.has(t) && ownStyles.get(t) === t.getAttribute("style")) continue;
+          // Sites toggle classes/styles/disabled on existing nodes (error
+          // banners appearing, inputs becoming disabled). Those nodes were
+          // scanned once already, so re-check them and their subtree.
+          if (t.nodeType === 1) restyle.add(t);
+          continue;
+        }
         for (const node of m.addedNodes) {
           if (node.nodeType !== 1) continue;
           fresh.push(node);
           if (node.querySelectorAll) fresh.push(...node.querySelectorAll("*"));
         }
       }
+      if (restyle.size) {
+        const redo = [];
+        for (const el of restyle) {
+          redo.push(el);
+          if (el.querySelectorAll) redo.push(...el.querySelectorAll("*"));
+          // A parent's class can change a child's background.
+          if (el.parentElement && el.parentElement !== document.documentElement) redo.push(el.parentElement);
+        }
+        for (const el of redo) scanned.delete(el);
+        fresh.push(...redo);
+      }
       if (fresh.length) enqueue(fresh);
     });
-    // childList only — observing attributes caused a feedback loop with
-    // our own inline-style writes and hammered Gmail.
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    // Attribute changes are watched too, but our own inline-style writes
+    // are recognised via ownStyles so they can't cause a feedback loop.
+    observer.observe(document.documentElement, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ["class", "style", "disabled", "hidden", "readonly", "aria-disabled"]
+    });
   }
 
   function clearDynamic() {
@@ -222,6 +314,7 @@
         else el.style.removeProperty(prop);
       }
       originals.delete(el);
+      ownStyles.delete(el);
       el.removeAttribute(ATTR);
     }
     fixedRefs = [];

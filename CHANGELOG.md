@@ -7,6 +7,19 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-23
+
+### Fixed
+
+- Light alert banners that appear or change colour after the first scan (class/style/`disabled` changes on existing elements) kept their light background while their text was lightened, making the message unreadable. Attribute changes are now watched and the affected elements re-checked, while Night Wrider's own inline-style writes are ignored so there is no feedback loop. Inputs that turn light when disabled are re-darkened the same way.
+- Dark/black buttons on dark cards had no visible edge. They now get a subtle light inset outline when neither their fill nor their border separates them from the surface behind (no layout shift).
+- Neutral navigation links (black text) were forced to link blue by the base stylesheet. Links are no longer blanket-recoloured; dark link text is lightened with its hue kept, so black nav links become light grey and blue links stay blue.
+- Google Sheets: the cell grid is painted on `<canvas>`. Filter mode re-inverted every canvas (leaving the grid white) and Dynamic mode never touched canvas. On `docs.google.com/spreadsheets` the grid canvas is now inverted in Dynamic mode and no longer re-inverted in Filter mode, so the cells go dark with the toolbar.
+
+### Changed
+
+- The Grayscale slider now sits above the Sepia slider in the popup. Grayscale still defaults to 0%.
+
 ## [2.4.1] - 2026-12-23
 
 ### Added
