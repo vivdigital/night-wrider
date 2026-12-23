@@ -1,4 +1,4 @@
-// Night Wrider content script v2.4.4 — performance-first.
+// Night Wrider content script v2.4.5 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -52,10 +52,33 @@
     a !== undefined && a < 1
       ? `hsla(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%,${a})`
       : `hsl(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%)`;
+  // Obsidian palette sampled from Grok Bot: canvas #121212, elevated
+  // surfaces #1f1f1f/#202020, hairlines ~#2e2e30, text #f5f5f5.
+  const BASE_L = 18 / 255; // #121212
+  // Pale blue/blue-grey UI chrome (Google #f0f4f9, #edf2fa, #e8f0fe ...)
+  // is very light with little actual chroma. Kept blue it turns into dark
+  // navy slabs, so it is neutralised to graphite. Stronger tints (pale
+  // red alerts, yellow warnings, saturated badges) keep their hue.
+  function isPaleCoolChrome(h, l, chroma) {
+    return l >= 0.86 && chroma <= 0.12 && h >= 180 && h <= 265;
+  }
+  function chromaOf(c) { return (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)) / 255; }
+  function surfaceL(l) {
+    // White -> #121212; slightly darker light greys step up to elevated
+    // graphite (#f5f5f5 -> ~#1f1f1f, #eee -> ~#282828), capped at #383838.
+    return Math.min(0.22, BASE_L + (1 - l) * 1.3);
+  }
   function darkenBg(c) {
     const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
-    // White lands on the #181a1b charcoal base (L ~0.10).
-    return hslCss(h, Math.min(s, 0.45), 0.10 + (1 - l) * 0.14, c.a);
+    const sat = isPaleCoolChrome(h, l, chromaOf(c)) ? 0 : Math.min(s, 0.45);
+    return hslCss(h, sat, surfaceL(l), c.a);
+  }
+  // Filter mode inverts the rendered page, so a pale blue chrome that is
+  // repainted neutral light grey ends up neutral dark graphite.
+  function neutralLightFor(c) {
+    const { l } = rgbToHsl(c.r, c.g, c.b);
+    const v = Math.round(l * 255);
+    return `rgb(${v}, ${v}, ${v})`;
   }
   function lightenText(c) {
     const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
@@ -70,20 +93,20 @@
   // existing behaviour.
   const IS_SHEETS = /(^|\.)docs\.google\.com$/.test(HOST) && location.pathname.startsWith("/spreadsheets");
   const GRID_CANVAS = ".grid-container canvas, #waffle-grid-container canvas";
-  // Sheets grid canvas. Dynamic mode: invert(0.902) maps a white cell to
-  // ~rgb(25,25,25), close to the #181a1b base, and black text to ~230.
+  // Sheets grid canvas. Dynamic mode: invert(0.914) maps a white cell to
+  // ~rgb(22,22,22), close to the #121212 obsidian base, and black text to ~233.
   // Filter mode: <html> already applies invert(1) hue-rotate(180deg), so
-  // the grid canvas gets a small invert(0.098) that lands white cells on
-  // the same charcoal while keeping hues (no hue-rotate here).
-  const SHEETS_CANVAS_DYNAMIC = "invert(0.902) hue-rotate(180deg)";
-  const SHEETS_CANVAS_FILTER = "invert(0.098)";
+  // the grid canvas gets a small invert(0.086) that lands white cells on
+  // the same obsidian while keeping hues (no hue-rotate here).
+  const SHEETS_CANVAS_DYNAMIC = "invert(0.914) hue-rotate(180deg)";
+  const SHEETS_CANVAS_FILTER = "invert(0.086)";
 
   function effectiveBg(el) {
     for (let n = el; n && n.nodeType === 1; n = n.parentElement || (n.getRootNode() && n.getRootNode().host)) {
       const c = parseRGB(getComputedStyle(n).backgroundColor);
       if (c && c.a > 0.5) return c;
     }
-    return { r: 24, g: 26, b: 27, a: 1 }; // #181a1b base
+    return { r: 18, g: 18, b: 18, a: 1 }; // #121212 base
   }
   function isButtonLike(el) {
     const tag = el.tagName;
@@ -102,20 +125,26 @@
     const adj = nrSliderFilterValue(s);
     const filterRule = adj ? `filter: ${adj} !important;` : "";
     return `
-      html { background: #181a1b !important; color-scheme: dark !important;
+      html { background: #121212 !important; color-scheme: dark !important;
              ${filterRule} }
-      body { background-color: #181a1b !important; color: #e8e6e3 !important; }
-      /* Links are not blanket-recoloured: the scanner lightens dark link
-         text while keeping its hue, so neutral nav links (black text)
-         stay neutral instead of turning link-blue. */
+      body { background-color: #121212 !important; color: #f5f5f5 !important; }
+      /* Hyperlinks are bright white (Fred, v2.4.5) instead of lightened
+         blue/lavender; underlines/decorations are left to the site so
+         links stay distinguishable from body text. */
+      a:any-link, a:any-link * { color: #ffffff !important; }
       input, textarea, select, button { color-scheme: dark !important; }
       input::placeholder, textarea::placeholder { color: #8a8a8a !important; }
       ::selection { background: #3c5a99 !important; color: #fff !important; }
       ::-webkit-scrollbar { width: 12px; height: 12px; }
-      ::-webkit-scrollbar-thumb { background: #484c4f !important; border-radius: 6px; }
-      ::-webkit-scrollbar-track { background: #1e2022 !important; }
-      hr { border-color: #35383a !important; }${IS_SHEETS ? `
-      ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_DYNAMIC} !important; }` : ""}`;
+      ::-webkit-scrollbar-thumb { background: #3e3e40 !important; border-radius: 6px; }
+      ::-webkit-scrollbar-track { background: #181819 !important; }
+      hr { border-color: #2e2e30 !important; }${IS_SHEETS ? `
+      ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_DYNAMIC} !important; }` : ""}
+      /* Rows/items whose :hover background lives in a stylesheet are not
+         seen by the resting scan, so hovering flashed them white under
+         light text. Keep table rows on elevated graphite while hovered. */
+      tr:hover, tr:hover > td, tr:hover > th { background-color: #242424 !important; }
+      ${hoverOverrides}`;
   }
   function filterSheet(s) {
     const adj = nrSliderFilterValue(s);
@@ -125,17 +154,211 @@
     // <html> must keep a CSS-only filter.
     const inv = `invert(1) hue-rotate(180deg)${adj ? " " + adj : ""}`;
     return `
-      html { filter: ${inv} !important; background: #181a1b !important; color-scheme: dark !important; }
+      html { filter: ${inv} !important; background: #ffffff !important; color-scheme: dark !important; }
       /* iframes are NOT re-inverted: embedded light content should darken
          with the page, and subframes skip theming in Filter mode so
          nothing double-inverts. Photos/video are re-inverted to normal. */
       img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }${IS_SHEETS ? `
       /* Sheets grid: the page inversion darkens the cells; a slight
          invert on the canvas lifts white cells from black to the
-         #181a1b charcoal without touching hues. */
+         #121212 obsidian base without touching hues. */
       ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_FILTER} !important; }` : ""}
+      /* Hyperlinks: black before inversion renders as white after it. */
+      a:any-link, a:any-link * { color: #000000 !important; }
       .nw-photo-bg { filter: invert(1) hue-rotate(180deg) !important; }
       .nw-photo-bg img, .nw-photo-bg video { filter: none !important; }`;
+  }
+
+  // ---------- hover backgrounds ----------
+  const HOVER_BG = "#242424";
+  let hoverOverrides = "";
+  function parseCssColor(str) {
+    if (!str) return null;
+    str = str.trim().toLowerCase();
+    if (str === "white") return { r: 255, g: 255, b: 255, a: 1 };
+    let m = /^#([0-9a-f]{3,8})$/.exec(str);
+    if (m) {
+      let h = m[1];
+      if (h.length === 3 || h.length === 4) h = h.split("").map(ch => ch + ch).join("");
+      if (h.length !== 6 && h.length !== 8) return null;
+      return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 };
+    }
+    const rgb = parseRGB(str);
+    if (rgb) return rgb;
+    // Named colours / hsl(): resolve through the browser.
+    try {
+      const probe = document.createElement("span");
+      probe.style.color = str;
+      if (!probe.style.color) return null;
+      probe.style.display = "none";
+      (document.body || document.documentElement).appendChild(probe);
+      const c = parseRGB(getComputedStyle(probe).color);
+      probe.remove();
+      return c;
+    } catch (e) { return null; }
+  }
+  function lightOpaque(c) {
+    if (!c || c.a < 0.5) return false;
+    return rgbToHsl(c.r, c.g, c.b).l > 0.6;
+  }
+  function bgFromStyle(st) {
+    const bc = st.getPropertyValue("background-color");
+    if (bc) return parseCssColor(bc);
+    const b = st.getPropertyValue("background");
+    if (!b || /url\(|gradient/i.test(b)) return null;
+    // First colour token in the shorthand.
+    const m = /(#[0-9a-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\)|\b[a-z]+\b)/i.exec(b);
+    return m ? parseCssColor(m[1]) : null;
+  }
+  // Stylesheet rules with :hover that paint a light background are
+  // rewritten with the same selector and a graphite background.
+  function collectHoverRules(rules, out) {
+    for (const rule of rules) {
+      if (rule.selectorText && rule.style) {
+        if (!rule.selectorText.includes(":hover")) continue;
+        const c = bgFromStyle(rule.style);
+        if (!lightOpaque(c)) continue;
+        const sels = rule.selectorText.split(",").map(x => x.trim()).filter(x => x.includes(":hover"));
+        if (sels.length) out.push(`${sels.join(", ")} { background-color: ${HOVER_BG} !important; background-image: none !important; }`);
+      } else if (rule.cssRules && !(rule instanceof CSSKeyframesRule)) {
+        try { collectHoverRules(rule.cssRules, out); } catch (e) {}
+      }
+    }
+  }
+  function buildHoverOverrides() {
+    const out = [];
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch (e) { continue; } // cross-origin
+      if (!rules) continue;
+      try { collectHoverRules(rules, out); } catch (e) {}
+    }
+    for (const sheet of document.adoptedStyleSheets || []) {
+      try { collectHoverRules(sheet.cssRules, out); } catch (e) {}
+    }
+    hoverOverrides = out.join("\n      ");
+  }
+  function refreshHoverOverrides() {
+    if (!currentKey || !currentKey.startsWith("dynamic|")) return;
+    const before = hoverOverrides;
+    buildHoverOverrides();
+    if (before === hoverOverrides || !lastState) return;
+    const el = document.getElementById(STYLE_ID);
+    if (el) el.textContent = baseSheet(nrSettingsFor(lastState, HOST));
+  }
+  // Late-loaded stylesheets (SPAs) can add :hover rules after start.
+  let hoverRefreshTimer = null;
+  function scheduleHoverRefresh() {
+    if (hoverRefreshTimer) return;
+    hoverRefreshTimer = setTimeout(() => { hoverRefreshTimer = null; refreshHoverOverrides(); }, 500);
+  }
+
+  // Cross-origin stylesheets can't be read, so also watch the hovered
+  // element chain: if :hover paints a light background there, pin it to
+  // graphite inline (restored on mouseout / when theming turns off).
+  const hoverFixed = new Map();
+  function hoverChain(target) {
+    const chain = [];
+    for (let n = target; n && n.nodeType === 1 && chain.length < 6; n = n.parentElement) {
+      chain.push(n);
+      if (n.tagName === "TR" || n.tagName === "TABLE") break;
+    }
+    // A hovered row paints its cells too (tr:hover td).
+    const tr = target && target.closest ? target.closest("tr") : null;
+    if (tr) for (const cell of tr.children) if (cell.tagName === "TD" || cell.tagName === "TH") chain.push(cell);
+    return chain;
+  }
+  function onHoverOver(e) {
+    if (!currentKey || !currentKey.startsWith("dynamic|")) return;
+    for (const el of hoverChain(e.target)) {
+      if (hoverFixed.has(el)) continue;
+      const c = parseRGB(getComputedStyle(el).backgroundColor);
+      if (!lightOpaque(c)) continue;
+      hoverFixed.set(el, { value: el.style.getPropertyValue("background-color"), priority: el.style.getPropertyPriority("background-color") });
+      el.style.setProperty("background-color", HOVER_BG, "important");
+      ownStyles.set(el, el.getAttribute("style"));
+    }
+  }
+  function releaseHover(el) {
+    const o = hoverFixed.get(el);
+    if (!o) return;
+    hoverFixed.delete(el);
+    if (o.value) el.style.setProperty("background-color", o.value, o.priority);
+    else el.style.removeProperty("background-color");
+    ownStyles.set(el, el.getAttribute("style"));
+    // Let the resting scan re-evaluate this element.
+    scanned.delete(el);
+    enqueue([el]);
+  }
+  function onHoverOut(e) {
+    if (!hoverFixed.size) return;
+    const to = e.relatedTarget;
+    for (const el of [...hoverFixed.keys()]) {
+      if (to && (el === to || el.contains(to) || (el.parentElement && el.parentElement.contains(to) && el.tagName === "TD"))) continue;
+      releaseHover(el);
+    }
+  }
+  let hoverListening = false;
+  function startHoverWatch() {
+    if (hoverListening) return;
+    hoverListening = true;
+    document.addEventListener("mouseover", onHoverOver, true);
+    document.addEventListener("mouseout", onHoverOut, true);
+  }
+  function stopHoverWatch() {
+    for (const el of [...hoverFixed.keys()]) releaseHover(el);
+    if (!hoverListening) return;
+    hoverListening = false;
+    document.removeEventListener("mouseover", onHoverOver, true);
+    document.removeEventListener("mouseout", onHoverOut, true);
+  }
+
+  // ---------- filter mode: neutralise pale blue chrome ----------
+  // Pale blue chrome inverted with hue kept turns dark navy. Repaint it
+  // neutral light grey before inversion so it comes out graphite.
+  let chromeObserver = null;
+  const chromeFixed = [];
+  function neutralizeChrome(nodes) {
+    for (const el of nodes) {
+      if (!el || el.nodeType !== 1 || el.hasAttribute("data-nw-chrome")) continue;
+      if (SKIP.has(el.tagName)) continue;
+      const c = parseRGB(getComputedStyle(el).backgroundColor);
+      if (!c || c.a < 0.5) continue;
+      const { h, l } = rgbToHsl(c.r, c.g, c.b);
+      if (!isPaleCoolChrome(h, l, chromaOf(c))) continue;
+      el.setAttribute("data-nw-chrome", "1");
+      setProp(el, "background-color", neutralLightFor(c));
+      chromeFixed.push(new WeakRef(el));
+    }
+  }
+  function startChromeNeutralize() {
+    const all = () => { if (document.body) neutralizeChrome([document.body, ...document.body.querySelectorAll("*")]); };
+    all();
+    if (chromeObserver) return;
+    let pending = false;
+    chromeObserver = new MutationObserver(() => {
+      if (pending) return;
+      pending = true;
+      scheduleIdle(() => { pending = false; if (chromeObserver) all(); });
+    });
+    chromeObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+  }
+  function clearChromeNeutralize() {
+    if (chromeObserver) { chromeObserver.disconnect(); chromeObserver = null; }
+    for (const ref of chromeFixed) {
+      const el = ref.deref();
+      if (!el) continue;
+      const o = originals.get(el) || {};
+      const orig = o["background-color"];
+      if (orig) {
+        if (orig.value) el.style.setProperty("background-color", orig.value, orig.priority);
+        else el.style.removeProperty("background-color");
+      }
+      originals.delete(el);
+      ownStyles.delete(el);
+      el.removeAttribute("data-nw-chrome");
+    }
+    chromeFixed.length = 0;
   }
 
   // ---------- dynamic engine (chunked, scan-once) ----------
@@ -201,13 +424,16 @@
       if (l < 0.5) {
         // Lighten dark text, saturated included (dark blue links, red
         // errors) — hue is preserved, saturation capped in lightenText.
-        setProp(el, "color", lightenText(fg)); touched = true;
+        // Hyperlinks are forced white by the stylesheet; don't pin a
+        // lightened hue inline (inline !important would beat it).
+        const link = el.closest ? el.closest("a:any-link") : null;
+        if (!link) { setProp(el, "color", lightenText(fg)); touched = true; }
       }
     }
     const bc = parseRGB(cs.borderTopColor);
     if (bc && bc.a > 0.05) {
       const { s, l } = rgbToHsl(bc.r, bc.g, bc.b);
-      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#35383a"); touched = true; }
+      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#2e2e30"); touched = true; }
     }
     if (el.namespaceURI === "http://www.w3.org/2000/svg") {
       for (const prop of ["fill", "stroke"]) {
@@ -227,7 +453,7 @@
   }
 
   // Luminance gap below which a dark fill/border is treated as blending
-  // into the surface behind. Black on the #181a1b base differs by ~0.10
+  // into the surface behind. Black on the #121212 base differs by ~0.07
   // yet is only ~1.2:1 contrast, so the old 0.1 cut-off is raised.
   const BTN_BLEND = 0.16;
 
@@ -297,6 +523,10 @@
           fresh.push(node);
           if (node.querySelectorAll) fresh.push(...node.querySelectorAll("*"));
         }
+      }
+      if (mutations.some(m => m.type === "childList" && [...m.addedNodes].some(n =>
+          n.nodeType === 1 && (n.tagName === "STYLE" || n.tagName === "LINK" || (n.querySelector && n.querySelector("style,link")))))) {
+        scheduleHoverRefresh();
       }
       if (restyle.size) {
         const redo = [];
@@ -373,6 +603,9 @@
       if (el) el.remove();
     }
     document.querySelectorAll(".nw-photo-bg").forEach(el => el.classList.remove("nw-photo-bg"));
+    stopHoverWatch();
+    clearChromeNeutralize();
+    hoverOverrides = "";
     clearDynamic();
     currentKey = null;
   }
@@ -424,7 +657,7 @@
     if (document.getElementById(STYLE_ID)) return;
     const pre = document.createElement("style");
     pre.id = STYLE_ID;
-    pre.textContent = "html{background:#181a1b!important;color-scheme:dark!important}";
+    pre.textContent = "html{background:#121212!important;color-scheme:dark!important}";
     (document.head || document.documentElement).appendChild(pre);
     currentKey = "pre";
   }
@@ -478,8 +711,13 @@
     }
     const run = () => {
       if (currentKey !== key) return;
-      if (s.mode === "dynamic") { enqueue(document.body.querySelectorAll("*")); startObserver(); }
-      else tagPhotoBackgrounds();
+      if (s.mode === "dynamic") {
+        buildHoverOverrides();
+        const st = document.getElementById(STYLE_ID);
+        if (st) st.textContent = baseSheet(s);
+        enqueue(document.body.querySelectorAll("*")); startObserver(); startHoverWatch();
+      }
+      else { tagPhotoBackgrounds(); startChromeNeutralize(); }
     };
     if (document.body) run();
     else document.addEventListener("DOMContentLoaded", run, { once: true });
