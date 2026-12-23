@@ -1,4 +1,4 @@
-# Night Wrider — dark mode for every site (v2.4)
+# Night Wrider — dark mode for every site (v2.4.1)
 
 ## Update
 
@@ -12,9 +12,24 @@ that file.
 
 ## Install (first time)
 
-1. Unzip somewhere permanent; don't delete the folder afterward.
+1. Clone or download this repository. The `icons/` PNGs are committed, so
+   you can load the folder unpacked without generating assets first.
 2. `chrome://extensions` → turn on **Developer mode** → **Load unpacked**
    → select the folder. Pin the moon icon.
+
+To rebuild a store zip locally: `python3 tools/pack.py`. To regenerate
+icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
+`npm test`.
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## What's new in v2.4.1
+
+- Icons are committed, so unpacked install from GitHub works immediately.
+- Already-dark detection waits until the page body exists.
+- Dynamic mode no longer applies a no-op filter that broke fixed headers.
+- Storage writes only changed keys; slider saves stay debounced.
+- Unused `tabs` / `activeTab` permissions removed.
 
 ## What's new in v2.4
 
