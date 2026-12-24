@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.7] - 2026-12-24
+
+### Changed
+
+- Replaced the extension icons with Fred's approved Option A (Unified Wrider Hardware) icon set: `icons/icon16.png`, `icons/icon32.png`, `icons/icon48.png`, `icons/icon128.png`.
+- Added the master vector source `icons/icon.svg` (not included in the release zip).
+
 ## [2.4.6] - 2026-12-23
 
 ### Changed

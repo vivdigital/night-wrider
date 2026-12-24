@@ -1,4 +1,4 @@
-# Night Wrider — dark mode for every site (v2.4.6)
+# Night Wrider — dark mode for every site (v2.4.7)
 
 ## Update
 

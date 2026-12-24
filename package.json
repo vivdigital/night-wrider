@@ -1,7 +1,7 @@
 {
   "name": "night-wrider",
   "private": true,
-  "version": "2.4.6",
+  "version": "2.4.7",
   "description": "Dark mode Chrome extension for any website",
   "scripts": {
     "test": "node --test tests/*.test.js",
