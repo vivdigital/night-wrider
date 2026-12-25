@@ -76,32 +76,23 @@ textarea {
 #site-status { margin: 8px 0 0; }
 #site-status.on { color: #ff8a8a; }
 
-/* KITT scanner in the header */
-.scanner {
-  display: flex; gap: 2px; align-items: center;
-  background: #0a0a0a; border: 1px solid #2a0a0c; border-radius: 8px;
-  padding: 9px 7px; flex: none;
-}
-.scanner span {
-  width: 5px; height: 9px; border-radius: 2px;
-  background: #3d0608;
-  animation: kitt-sweep 1.6s ease-in-out infinite;
-}
-.scanner span:nth-child(1) { animation-delay: 0s; }
-.scanner span:nth-child(2) { animation-delay: .1s; }
-.scanner span:nth-child(3) { animation-delay: .2s; }
-.scanner span:nth-child(4) { animation-delay: .3s; }
-.scanner span:nth-child(5) { animation-delay: .4s; }
-.scanner span:nth-child(6) { animation-delay: .5s; }
-.scanner span:nth-child(7) { animation-delay: .6s; }
-.scanner span:nth-child(8) { animation-delay: .7s; }
-.scanner span:nth-child(9) { animation-delay: .8s; }
-@keyframes kitt-sweep {
+/* Signature Wrider KITT scanner badge (shared with Phone Wrider) */
+.wrider-scanner { display: inline-flex; gap: 2px; background: #0a0a10; border: 1px solid #2a0a0c; border-radius: 6px; padding: 3px 4px; flex: none; align-items: center; }
+.wrider-scanner i { width: 5px; height: 8px; border-radius: 2px; background: #3d0608; animation: wrider-scan 1.6s infinite; }
+.wrider-scanner i:nth-child(2) { animation-delay: .12s; }
+.wrider-scanner i:nth-child(3) { animation-delay: .24s; }
+.wrider-scanner i:nth-child(4) { animation-delay: .36s; }
+.wrider-scanner i:nth-child(5) { animation-delay: .48s; }
+.wrider-scanner i:nth-child(6) { animation-delay: .60s; }
+.wrider-scanner i:nth-child(7) { animation-delay: .72s; }
+.wrider-scanner i:nth-child(8) { animation-delay: .84s; }
+.wrider-scanner i:nth-child(9) { animation-delay: .96s; }
+@keyframes wrider-scan {
   0%, 100% { background: #3d0608; box-shadow: none; }
-  12% { background: #ff2a2a; box-shadow: 0 0 8px 2px rgba(255,42,42,.85); }
-  30% { background: #7a0d10; box-shadow: 0 0 3px rgba(255,42,42,.4); }
+  12% { background: #ff2a2a; box-shadow: 0 0 8px 2px rgba(255, 42, 42, .85); }
+  30% { background: #7a0d10; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .scanner span { animation: none; background: #7a0d10; }
-  .scanner span:nth-child(5) { background: #ff2a2a; box-shadow: 0 0 8px 2px rgba(255,42,42,.85); }
+  .wrider-scanner i { animation: none; }
+  .wrider-scanner i:nth-child(5) { background: #ff2a2a; box-shadow: 0 0 8px 2px rgba(255, 42, 42, .85); }
 }
