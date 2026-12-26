@@ -25,7 +25,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## What's new in v2.4.6
 
-- Popup restyled from navy to the neutral Obsidian palette; the Wrider Scanner red accent is unchanged.
+- Popup restyled from navy to the neutral Obsidian palette; the Wrider Red accent is unchanged.
 - CI now installs Playwright and Chromium and runs the browser contrast tests (a missing browser fails CI instead of skipping).
 
 ## What's new in v2.4.5

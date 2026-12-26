@@ -11,13 +11,13 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Replaced the extension icons with Fred's approved Option A (Unified Wrider Hardware) icon set: `icons/icon16.png`, `icons/icon32.png`, `icons/icon48.png`, `icons/icon128.png`.
+- Replaced the extension icons with Fred's approved Option A (Unified Wrider Scanner Hardware) icon set: `icons/icon16.png`, `icons/icon32.png`, `icons/icon48.png`, `icons/icon128.png`.
 - Added the master vector source `icons/icon.svg` (not included in the release zip).
 
 ## [2.4.6] - 2026-12-23
 
 ### Changed
-- Popup restyled from navy (`#1c1c2e`, `#2a2a44`) to neutral Obsidian: `#121212` base, `#1a1a1a`/`#1f1f1f`/`#242424` surfaces, `#2e2e2e`/`#363636` borders, `#f5f5f5` text, `#9a9a9a` muted labels. Wrider Scanner red accent unchanged.
+- Popup restyled from navy (`#1c1c2e`, `#2a2a44`) to neutral Obsidian: `#121212` base, `#1a1a1a`/`#1f1f1f`/`#242424` surfaces, `#2e2e2e`/`#363636` borders, `#f5f5f5` text, `#9a9a9a` muted labels. Wrider Red accent unchanged.
 
 ### Fixed
 - CI installs Playwright, Chromium and Pillow so the browser contrast tests run instead of being skipped. The fixture falls back to Playwright's bundled Chromium when no system Chrome is found, and `NW_REQUIRE_BROWSER=1` (set in CI) turns a missing browser into a failure.

@@ -262,3 +262,21 @@ function bindTabs() {
   });
   $("site-search").oninput = renderSiteList;
 }
+
+// Wrider family style: paint the crimson fill of pill range sliders up to the current value.
+(function () {
+  function paint(el) {
+    var min = parseFloat(el.min || '0'), max = parseFloat(el.max || '100'), v = parseFloat(el.value);
+    var pct = max > min && isFinite(v) ? ((v - min) / (max - min)) * 100 : 0;
+    el.style.setProperty('--wr-fill', Math.max(0, Math.min(100, pct)) + '%');
+  }
+  function paintAll() { document.querySelectorAll('input[type="range"]').forEach(paint); }
+  document.addEventListener('input', function (e) { if (e.target && e.target.matches && e.target.matches('input[type="range"]')) paint(e.target); }, true);
+  document.addEventListener('change', function (e) { if (e.target && e.target.matches && e.target.matches('input[type="range"]')) paint(e.target); }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paintAll); else paintAll();
+  // Values set from storage land after load; repaint when attributes/DOM settle.
+  window.addEventListener('load', function () { paintAll(); setTimeout(paintAll, 300); setTimeout(paintAll, 1200); });
+  new MutationObserver(paintAll).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['value', 'min', 'max', 'hidden'] });
+  // Popup scripts assign slider values as properties, which fire no event; keep the fill in sync.
+  setInterval(paintAll, 400);
+})();

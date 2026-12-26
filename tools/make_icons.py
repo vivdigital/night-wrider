@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Night Wrider icons: a black nose with a red Wrider Scanner-style scanner.
+"""Generate the Night Wrider icons: a black nose with a red Wrider Scanner.
 
 The PNGs are not committed through every upload path, so regenerate them with:
     pip install Pillow
