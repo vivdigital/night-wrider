@@ -49,7 +49,7 @@ jobs:
               "popup.html", "popup.js", "popup.css",
               "icons/icon16.png", "icons/icon32.png", "icons/icon48.png", "icons/icon128.png",
           }
-          with zipfile.ZipFile("night-wrider.zip") as zf:
+          with zipfile.ZipFile("dark-wrider.zip") as zf:
               names = set(zf.namelist())
           missing = needed - names
           if missing:
@@ -58,8 +58,8 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: night-wrider
-          path: night-wrider.zip
+          name: dark-wrider
+          path: dark-wrider.zip
 
   release:
     needs: test
@@ -80,13 +80,13 @@ jobs:
           echo "Tag $GITHUB_REF_NAME matches manifest.json version $manifest_version"
       - uses: actions/download-artifact@v4
         with:
-          name: night-wrider
+          name: dark-wrider
           path: dist
       - name: Verify downloaded zip
         run: |
-          test -f dist/night-wrider.zip
-          python3 -c 'import json, zipfile; print("zip manifest version", json.loads(zipfile.ZipFile("dist/night-wrider.zip").read("manifest.json"))["version"])'
+          test -f dist/dark-wrider.zip
+          python3 -c 'import json, zipfile; print("zip manifest version", json.loads(zipfile.ZipFile("dist/dark-wrider.zip").read("manifest.json"))["version"])'
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" dist/night-wrider.zip --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/dark-wrider.zip --generate-notes --verify-tag
