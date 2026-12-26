@@ -1,9 +1,9 @@
-# Night Wrider — dark mode for every site (v2.4.7)
+# Dark Wrider — dark mode for every site (v2.4.7)
 
 ## Update
 
 Replace the old folder's files with these (or unzip over it), then go to
-`chrome://extensions` and click the reload arrow on Night Wrider.
+`chrome://extensions` and click the reload arrow on Dark Wrider.
 
 Note: v2.4 stores settings under new keys (sharded per site), so it starts
 with a clean slate — per-site settings from v2.3 and earlier are not carried
@@ -67,7 +67,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
   silently overrode the presets, so YouTube/Facebook/etc. were themed
   anyway and Google Docs started in Dynamic instead of Filter. Fixed.
 - **Slider moves can't un-theme a page.** The already-dark check was
-  sampling the page after Night Wrider darkened it, reading its own
+  sampling the page after Dark Wrider darkened it, reading its own
   output as "already dark," and switching off. It now only judges an
   unthemed page, and explicitly toggling a site on overrides the skip.
   Filter mode also skips already-dark pages instead of inverting them light.

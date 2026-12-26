@@ -1,4 +1,4 @@
-// Night Wrider — shared defaults, site presets, and storage.
+// Dark Wrider — shared defaults, site presets, and storage.
 //
 // Storage layout (chrome.storage.sync):
 //   "nightWrider:meta"        -> { globalEnabled, autoSkipDark, schedule, defaults }

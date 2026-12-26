@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Night Wrider packaging: manifest, icons, and required files."""
+"""Validate Dark Wrider packaging: manifest, icons, and required files."""
 import json
 import os
 import struct
@@ -75,7 +75,7 @@ def main():
         for err in errors:
             print(" -", err)
         return 1
-    print(f"Night Wrider {version} packaging looks valid")
+    print(f"Dark Wrider {version} packaging looks valid")
     return 0
 
 

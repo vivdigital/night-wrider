@@ -8,7 +8,7 @@ const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 test('popup wordmark uses the Clip Wrider white + Wrider Red style', () => {
-  assert.ok(read('popup.html').includes('<h1 class="brand">Night <span>Wrider</span></h1>'));
+  assert.ok(read('popup.html').includes('<h1 class="brand">Dark <span>Wrider</span></h1>'));
   const css = read('popup.css');
   assert.ok(css.includes('header h1.brand { font-family: system-ui, sans-serif; font-size: 19px; font-weight: 700; letter-spacing: .3px; color: #f5f5f5; }'));
   assert.ok(css.includes('header h1.brand span { color: #ff3131; font-style: italic; }'));

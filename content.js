@@ -1,4 +1,4 @@
-// Night Wrider content script v2.4.6 — performance-first.
+// Dark Wrider content script v2.4.6 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -19,10 +19,10 @@
       if (origins && origins.length) HOST = new URL(origins[origins.length - 1]).hostname;
     } catch (e) {}
   }
-  const STYLE_ID = "night-wrider-style";
-  const CUSTOM_ID = "night-wrider-custom";
+  const STYLE_ID = "dark-wrider-style";
+  const CUSTOM_ID = "dark-wrider-custom";
   const ATTR = "data-nw-fixed";
-  const FLASH_KEY = "nightWrider:flash:" + HOST;
+  const FLASH_KEY = "darkWrider:flash:" + HOST;
   const LITE = HOST === "mail.google.com" || HOST === "calendar.google.com";
   const MAX_FIX = LITE ? 2500 : 9000;
   const CHUNK = LITE ? 250 : 600;

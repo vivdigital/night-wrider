@@ -1,4 +1,4 @@
-// Night Wrider background: shortcuts, first-run defaults, toolbar badge.
+// Dark Wrider background: shortcuts, first-run defaults, toolbar badge.
 importScripts("shared.js");
 
 chrome.runtime.onInstalled.addListener(async () => {

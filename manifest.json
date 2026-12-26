@@ -7,20 +7,20 @@
       "48": "icons/icon48.png"
     },
     "default_popup": "popup.html",
-    "default_title": "Night Wrider"
+    "default_title": "Dark Wrider"
   },
   "background": {
     "service_worker": "background.js"
   },
   "commands": {
     "toggle-global": {
-      "description": "Toggle Night Wrider everywhere",
+      "description": "Toggle Dark Wrider everywhere",
       "suggested_key": {
         "default": "Alt+Shift+A"
       }
     },
     "toggle-site": {
-      "description": "Toggle Night Wrider for the current site",
+      "description": "Toggle Dark Wrider for the current site",
       "suggested_key": {
         "default": "Alt+Shift+D"
       }
@@ -50,7 +50,7 @@
     "48": "icons/icon48.png"
   },
   "manifest_version": 3,
-  "name": "Night Wrider \u2014 Dark Mode for Every Site",
+  "name": "Dark Wrider \u2014 Dark Mode for Every Site",
   "permissions": [
     "storage"
   ],

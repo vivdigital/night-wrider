@@ -1,6 +1,6 @@
-# Night Wrider — Spec
+# Dark Wrider — Spec
 
-Lightweight living spec for Night Wrider, part of the Wrider family.
+Lightweight living spec for Dark Wrider, part of the Wrider family.
 
 ## Collaboration workflow
 

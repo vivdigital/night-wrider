@@ -4,7 +4,7 @@ import os
 import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-OUT = os.path.join(ROOT, "night-wrider.zip")
+OUT = os.path.join(ROOT, "dark-wrider.zip")
 INCLUDE = [
     "manifest.json",
     "background.js",

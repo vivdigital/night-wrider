@@ -1,4 +1,4 @@
-// Night Wrider popup v2.4.6 — slider saves are debounced so dragging a slider
+// Dark Wrider popup v2.4.6 — slider saves are debounced so dragging a slider
 // doesn't hammer storage (and the page) on every tick.
 const $ = id => document.getElementById(id);
 let state, hostname = "", settings, tabId = null;
@@ -6,8 +6,8 @@ let saveTimer = null;
 let runtimeState = null;
 
 const SITE_NOTES = [
-  [/youtube\.com$/, "YouTube has its own dark mode (profile menu → Appearance), so Night Wrider starts off here."],
-  [/facebook\.com$/, "Facebook has its own dark mode, so Night Wrider starts off here."],
+  [/youtube\.com$/, "YouTube has its own dark mode (profile menu → Appearance), so Dark Wrider starts off here."],
+  [/facebook\.com$/, "Facebook has its own dark mode, so Dark Wrider starts off here."],
   [/docs\.google\.com$/, "Google Docs paints the page on a canvas, so Filter mode works best here. Photos inside a doc may look inverted."],
   [/mail\.google\.com$/, "Gmail runs in lite mode for speed. It also has built-in dark themes under Settings → Themes."],
   [/amazon\./, "Product photos are left untouched in Dynamic mode."],
@@ -88,7 +88,7 @@ function renderSiteList() {
     dot.className = "dot" + (state.sites[host].enabled ? " on" : "");
     const name = document.createElement("button");
     name.className = "host"; name.textContent = host;
-    name.title = "Toggle Night Wrider for " + host;
+    name.title = "Toggle Dark Wrider for " + host;
     name.onclick = async () => {
       state.sites[host] = { ...nrSettingsFor(state, host), enabled: !state.sites[host].enabled };
       if (host === hostname) { settings = { ...state.sites[host] }; refreshUI(); }
@@ -179,7 +179,7 @@ function bind() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "night-wrider-settings.json";
+    a.download = "dark-wrider-settings.json";
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -191,7 +191,7 @@ function bind() {
     try {
       const parsed = JSON.parse(await file.text());
       const clean = normalizeImported(parsed);
-      if (!clean) { showNote("That file doesn't look like Night Wrider settings."); return; }
+      if (!clean) { showNote("That file doesn't look like Dark Wrider settings."); return; }
       state = clean;
       await nrReplaceAll(state);
       settings = nrSettingsFor(state, hostname || "example.com");
