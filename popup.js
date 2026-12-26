@@ -49,7 +49,10 @@ function refreshUI() {
   $("site-note").hidden = !note;
   if (note) $("site-note").textContent = note[1];
   const status = nrPopupStatus(state, hostname, runtimeState);
-  $("site-status").textContent = status.label;
+  // Non-themeable pages already say "This page can't be themed" in #site-name; don't repeat it below.
+  const duplicate = !hostname && status.label === $("site-name").textContent;
+  $("site-status").textContent = duplicate ? "" : status.label;
+  $("site-status").hidden = duplicate;
   $("site-status").classList.toggle("on", !!status.active);
   renderControls();
   renderSiteList();
